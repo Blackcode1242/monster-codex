@@ -184,17 +184,14 @@ function render() {
   });
 }
 
-async function start() {
+function start() {
   creatures = loadCreatures();
   render();
 
-  try {
-    await OBR.onReady();
+  OBR.onReady(() => {
     document.body.classList.add("obr-ready");
     console.info("Monster Codex conectado ao Owlbear Rodeo.");
-  } catch (error) {
-    console.warn("Monster Codex aberto fora do Owlbear Rodeo.", error);
-  }
+  });
 }
 
-void start();
+start();
