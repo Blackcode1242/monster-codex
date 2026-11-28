@@ -1,0 +1,16 @@
+{
+  "name": "Monster Codex",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "description": "Creature Management for Owlbear Rodeo",
+  "author": "Blackcode1242",
+  "homepage_url": "https://github.com/Blackcode1242/monster-codex",
+  "icon": "https://blackcode1242.github.io/monster-codex/icon.svg",
+  "action": {
+    "title": "Monster Codex",
+    "icon": "https://blackcode1242.github.io/monster-codex/icon.svg",
+    "popover": "https://blackcode1242.github.io/monster-codex/",
+    "width": 560,
+    "height": 720
+  }
+}
