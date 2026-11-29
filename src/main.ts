@@ -258,7 +258,6 @@ function bindMain(): void {
       document.querySelectorAll("[data-editor-panel]").forEach(function (panel) { panel.classList.toggle("is-active", (panel as HTMLElement).dataset.editorPanel === tab); });
     });
   });
-  document.querySelector("#show-combat")?.addEventListener("click", function () { void renderCombatPanel(lang, function () { void renderEncounterManager(creatures, lang, function () { render(); }); }); });
   document.querySelector<HTMLInputElement>("#search")?.addEventListener("input", function (event) {
     searchTerm = (event.target as HTMLInputElement).value;
     const pos = searchTerm.length; render();
@@ -486,6 +485,7 @@ async function linkSelectedToken(c: Creature): Promise<void> {
     await OBR.scene.items.updateItems([token], function (items) {
       items.forEach(function (item) { item.metadata[META_KEY] = linked; });
     });
+    await syncMapHealthHud();
     alert(tr("linked"));
     document.querySelector<HTMLDialogElement>("#sheet-dialog")?.close();
   } catch (error) { console.error("Monster Codex: link failed", error); alert(tr("linkFail")); }
@@ -497,6 +497,13 @@ function modalUrl(itemId: string): string {
   url.searchParams.set("mode", "instance"); url.searchParams.set("itemId", itemId);
   return url.toString();
 }
+function mapPageUrl(mode: "map-token" | "map-board", itemId?: string): string {
+  const url = new URL(window.location.href);
+  url.search = ""; url.hash = "";
+  url.searchParams.set("mode", mode);
+  if (itemId) url.searchParams.set("itemId", itemId);
+  return url.toString();
+}
 
 async function setupContextMenu(): Promise<void> {
   if (!OBR.isReady) return;
@@ -505,17 +512,26 @@ async function setupContextMenu(): Promise<void> {
     const icon = new URL("monster-codex-mark.svg", window.location.href).toString();
     await OBR.contextMenu.create({
       id:CONTEXT_ID,
-      icons:[{ icon, label:tr("context"), filter:{ max:1, roles:["GM"], every:[
+      icons:[{ icon, label:tr("quickControls"), filter:{ max:1, roles:["GM"], every:[
         { key:"layer", value:"CHARACTER" },
         { key:["metadata", META_KEY], value:undefined, operator:"!=" }
       ]}}],
-      onClick:async function (context) {
+      onClick:async function (context, elementId) {
         const token = context.items[0];
-        if (!token || token.metadata[META_KEY] === undefined) return;
-        await OBR.modal.open({ id:EXTENSION_ID + "/instance-sheet", url:modalUrl(token.id), width:560, height:740 });
+        if (!token || token.metadata[META_KEY] === undefined || !elementId) return;
+        await OBR.popover.open({
+          id:EXTENSION_ID + "/token-popover/" + token.id,
+          url:mapPageUrl("map-token", token.id),
+          width:360,
+          height:560,
+          anchorElementId:elementId,
+          anchorOrigin:{ horizontal:"RIGHT", vertical:"CENTER" },
+          transformOrigin:{ horizontal:"LEFT", vertical:"CENTER" },
+          hidePaper:true
+        });
       }
     });
-  } catch (error) { console.warn("Monster Codex: context menu setup failed", error); }
+  } catch (error) { console.warn("Monster Codex: quick token controls could not be created.", error); }
 }
 
 function renderInstance(linked: LinkedInstance, editable: boolean): string {
@@ -587,6 +603,7 @@ async function openInstancePage(itemId: string): Promise<void> {
             if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId });
           });
         });
+        await syncMapHealthHud();
         alert(tr("saved"));
       } catch (error) { console.error(error); alert(tr("saveFail")); }
     });
@@ -601,9 +618,29 @@ function start(): void {
   const stored = localStorage.getItem(LANGUAGE_KEY);
   lang = stored === "es" || stored === "en" ? stored : "pt";
   const params = new URLSearchParams(window.location.search);
-  if (params.get("mode") === "instance" && params.get("itemId")) {
+  const mode = params.get("mode");
+  const itemId = params.get("itemId") || "";
+  if (mode === "instance" && itemId) {
     document.body.classList.add("instance-mode");
-    OBR.onReady(function () { document.body.classList.add("obr-ready"); void openInstancePage(params.get("itemId") || ""); });
+    OBR.onReady(function () { document.body.classList.add("obr-ready"); void openInstancePage(itemId); });
+    return;
+  }
+  if (mode === "map-token" && itemId) {
+    document.body.classList.add("instance-mode", "map-popover-mode");
+    OBR.onReady(function () {
+      document.body.classList.add("obr-ready");
+      const app = document.querySelector<HTMLDivElement>("#app");
+      if (app) void renderMapTokenPopover(itemId, lang, app);
+    });
+    return;
+  }
+  if (mode === "map-board") {
+    document.body.classList.add("instance-mode", "map-board-mode");
+    OBR.onReady(function () {
+      document.body.classList.add("obr-ready");
+      const app = document.querySelector<HTMLDivElement>("#app");
+      if (app) void renderMapCombatBoard(lang, app);
+    });
     return;
   }
   creatures = load();
@@ -611,6 +648,8 @@ function start(): void {
   OBR.onReady(function () {
     document.body.classList.add("obr-ready");
     void setupContextMenu();
+    setupMapHealthHud();
+    void setupMapCombatAction(lang);
     console.info("Monster Codex " + VERSION + " connected to Owlbear Rodeo.");
   });
 }
