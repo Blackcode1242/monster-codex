@@ -8,13 +8,15 @@ export type CreatureRecord = {
   description: string;
   attributes: Array<{ id: string; label: string; value: string }>;
   resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle"; current: number; maximum: number; value: string; enabled: boolean }>;
-  abilities: Array<{ id: string; name: string; description: string }>;
+  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "manual" | "resource"; resourceId?: string; cost?: number }>;
+  phases?: Array<{ id: string; name: string; description: string }>;
+  sheetPreset?: "codex" | "field" | "minimal";
   createdAt: number;
 };
 
 type Language = "pt" | "es" | "en";
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState> };
+type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string };
 type EncounterEntry = { id: string; templateId: string; template: CreatureRecord; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; createdAt: number; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
@@ -145,7 +147,7 @@ function initialResources(creature: CreatureRecord): Record<string, ResourceStat
 function freshInstances(entry: EncounterEntry, quantity: number): EncounterInstance[] {
   const result: EncounterInstance[] = [];
   for (let i = 0; i < quantity; i += 1) {
-    result.push({ id: id(), resourceState: initialResources(entry.template) });
+    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id });
   }
   return result;
 }
@@ -172,7 +174,9 @@ function normalizeSceneData(raw: unknown): SceneData {
           return {
             id: typeof instance.id === "string" ? instance.id : id(),
             tokenId: typeof instance.tokenId === "string" ? instance.tokenId : undefined,
-            resourceState: asObject(instance.resourceState) as Record<string, ResourceState>
+            resourceState: asObject(instance.resourceState) as Record<string, ResourceState>,
+            abilityUses: asObject(instance.abilityUses) as Record<string, number>,
+            phaseId: typeof instance.phaseId === "string" ? instance.phaseId : undefined
           };
         })
       });
@@ -284,18 +288,18 @@ export async function renderEncounterManager(
       const activeActions = isActive
         ? '<button class="button button-danger" id="enc-end" type="button">' + tr(language, "end") + '</button>'
         : '<button class="button button-primary" id="enc-activate" type="button">' + tr(language, "activate") + '</button>';
-      detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><p class="section-overline">' + tr(language, "status") + ' · ' + statusLabel(language, current.status) + '</p><h2>' + escapeHtml(current.name) + '</h2><p>' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' +
+      detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' +
         '<section class="encounter-add-section"><h3>' + tr(language, "addCreature") + '</h3><div class="encounter-add-row">' + selectControl + '<label class="quantity-control"><span>' + tr(language, "quantity") + '</span><input id="enc-quantity" type="number" min="1" max="40" value="1"/></label><button class="button button-primary" id="enc-add" type="button">' + tr(language, "add") + '</button></div>' +
         '<div class="encounter-token-add"><p>' + tr(language, "tokenHelp") + '</p><button class="button button-quiet" id="enc-add-token" type="button">' + tr(language, "addToken") + '</button></div></section>' +
         '<section class="encounter-roster"><div class="encounter-section-heading"><h3>' + tr(language, "creatures") + '</h3><span>' + current.entries.length + '</span></div>' + entryMarkup + '</section>' +
         (isActive ? '' : '<p class="encounter-model-note">' + tr(language, "librarySnapshot") + '</p>') + '</div>';
     }
 
-    host.innerHTML = '<main class="encounter-shell"><header class="encounter-masthead"><div><button class="button button-quiet enc-back" id="enc-back" type="button">' + tr(language, "back") + '</button><p class="section-overline">MONSTER CODEX / ' + tr(language, "nav").toUpperCase() + '</p><h1>' + tr(language, "title") + '</h1><p>' + tr(language, "intro") + '</p></div><button class="button button-primary" id="enc-new" type="button">＋ ' + tr(language, "new") + '</button></header>' +
+    host.innerHTML = '<main class="encounter-shell"><header class="encounter-masthead"><div><button class="button button-quiet enc-back" id="enc-back" type="button">' + tr(language, "back") + '</button><h1>' + tr(language, "title") + '</h1></div><button class="button button-primary" id="enc-new" type="button">＋ ' + tr(language, "new") + '</button></header>' +
       (notice ? '<p class="encounter-notice">' + escapeHtml(notice) + '</p>' : '') +
       '<div class="encounter-layout"><aside class="encounter-sidebar"><div class="encounter-sidebar-heading"><span>' + tr(language, "nav").toUpperCase() + '</span><strong>' + data.encounters.length + '</strong></div>' + list + '</aside><section class="encounter-main">' + detail + '</section></div>' +
-      '<dialog class="codex-dialog encounter-dialog" id="enc-create-dialog"><form id="enc-create-form"><div class="dialog-head"><div><p class="section-overline">MONSTER CODEX</p><h2>' + tr(language, "create") + '</h2></div><button class="dialog-close" type="button" id="enc-create-close">×</button></div><div class="editor-scroll"><label class="field-label">' + tr(language, "name") + '<input id="enc-name" maxlength="70" required placeholder="' + tr(language, "nameHint") + '"/></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" id="enc-create-cancel">' + tr(language, "cancel") + '</button><button class="button button-primary" type="submit">' + tr(language, "create") + '</button></div></form></dialog>' +
-      '<dialog class="codex-dialog encounter-dialog" id="enc-end-dialog"><div class="dialog-head"><div><p class="section-overline">MONSTER CODEX</p><h2>' + tr(language, "endTitle") + '</h2></div><button class="dialog-close" type="button" id="enc-end-close">×</button></div><div class="end-choice-list"><button type="button" class="end-choice" data-end-mode="preserve"><strong>' + tr(language, "preserve") + '</strong><span>' + tr(language, "preserveHelp") + '</span></button><button type="button" class="end-choice is-danger" data-end-mode="discard"><strong>' + tr(language, "discard") + '</strong><span>' + tr(language, "discardHelp") + '</span></button></div><div class="dialog-actions"><button class="button button-quiet" type="button" id="enc-end-cancel">' + tr(language, "cancel") + '</button></div></dialog></main>';
+      '<dialog class="codex-dialog encounter-dialog" id="enc-create-dialog"><form id="enc-create-form"><div class="dialog-head"><div><h2>' + tr(language, "create") + '</h2></div><button class="dialog-close" type="button" id="enc-create-close">×</button></div><div class="editor-scroll"><label class="field-label">' + tr(language, "name") + '<input id="enc-name" maxlength="70" required placeholder="' + tr(language, "nameHint") + '"/></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" id="enc-create-cancel">' + tr(language, "cancel") + '</button><button class="button button-primary" type="submit">' + tr(language, "create") + '</button></div></form></dialog>' +
+      '<dialog class="codex-dialog encounter-dialog" id="enc-end-dialog"><div class="dialog-head"><div><h2>' + tr(language, "endTitle") + '</h2></div><button class="dialog-close" type="button" id="enc-end-close">×</button></div><div class="end-choice-list"><button type="button" class="end-choice" data-end-mode="preserve"><strong>' + tr(language, "preserve") + '</strong><span>' + tr(language, "preserveHelp") + '</span></button><button type="button" class="end-choice is-danger" data-end-mode="discard"><strong>' + tr(language, "discard") + '</strong><span>' + tr(language, "discardHelp") + '</span></button></div><div class="dialog-actions"><button class="button button-quiet" type="button" id="enc-end-cancel">' + tr(language, "cancel") + '</button></div></dialog></main>';
 
     document.querySelector("#enc-back")?.addEventListener("click", onBack);
     document.querySelector("#enc-new")?.addEventListener("click", function () {
@@ -540,7 +544,7 @@ export async function renderEncounterManager(
 
       const entry: EncounterEntry = {
         id:id(), templateId:creature.id, template:clone(creature), quantity:1,
-        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature) }]
+        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{}, phaseId:creature.phases?.[0]?.id }]
       };
       const instanceId = entry.instances[0].id;
       const latest = await readSceneData();
@@ -620,7 +624,7 @@ export async function renderEncounterInstancePage(
       ? '<div class="sheet-ability-list">' + creature.abilities.map(function (ability) { return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p></article>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
-    app.innerHTML = '<main class="instance-shell"><header class="instance-header"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/></svg></div><div class="instance-heading"><p class="section-overline">' + tr(language, "instanceSheet") + '</p><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header><p class="instance-intro">' + tr(language, "instanceHelp") + '</p>' + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    app.innerHTML = '<main class="instance-shell"><header class="instance-header"><div class="instance-heading"><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
