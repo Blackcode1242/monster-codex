@@ -1,6 +1,6 @@
 {
   "name": "Monster Codex",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "manifest_version": 1,
   "description": "Biblioteca universal de criaturas, fichas e encontros para Owlbear Rodeo.",
   "author": "Blackcode1242",
@@ -12,5 +12,6 @@
     "popover": "https://blackcode1242.github.io/monster-codex/",
     "width": 760,
     "height": 820
-  }
+  },
+  "background_url": "https://blackcode1242.github.io/monster-codex/?mode=background"
 }
