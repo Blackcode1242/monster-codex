@@ -977,3 +977,163 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .instance-row-copy { flex-direction: column; align-items: flex-start; }
   .instance-action { max-width: 105px; white-space: normal; }
 }
+
+
+/* v0.5.0 — configurable sheets and compact combat panel */
+.ability-mode-label, .ability-execution-fields > label {
+  display: grid;
+  gap: 5px;
+  color: #9d907c;
+  font-size: 8px;
+}
+.ability-mode-label { margin-top: 8px; }
+.ability-mode-label select, .ability-execution-fields input, .ability-execution-fields select,
+.phase-editor-row input, .phase-editor-row textarea, .phase-editor-row select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #514735;
+  border-radius: 0;
+  color: #e6ddcf;
+  background: #15130f;
+  font: inherit;
+  font-size: 9px;
+}
+.ability-execution-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  gap: 8px;
+  margin-top: 8px;
+}
+.phase-editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #403a30;
+  background: #1a1814;
+}
+.phase-editor-row textarea { grid-column: 1 / -1; resize: vertical; }
+.phase-editor-row .remove-row { grid-column: 2; grid-row: 1; }
+.phase-current { margin: 12px 0; padding: 10px 12px; border: 1px solid #514735; background: #211e18; }
+.phase-current .field-label { margin: 0; }
+.phase-current select { display: block; width: 100%; margin-top: 7px; }
+.phase-current strong { display: block; margin-top: 6px; color: #e0c18c; font-family: Georgia, serif; }
+.phase-description { margin: 7px 0 0; color: #aa9e8b; font-size: 9px; line-height: 1.5; }
+
+/* Sheet presets affect presentation only; creature data remains unchanged. */
+.sheet-body[data-preset="field"], .instance-shell[data-preset="field"],
+.combat-creature[data-preset="field"] .combat-expanded {
+  background-color: #26231c;
+  background-image: repeating-linear-gradient(0deg, rgba(196,163,110,.025) 0, rgba(196,163,110,.025) 1px, transparent 1px, transparent 4px);
+}
+.sheet-body[data-preset="field"] .sheet-ability,
+.instance-shell[data-preset="field"] .instance-resource,
+.combat-creature[data-preset="field"] .combat-resource {
+  background: #2d281f;
+  border-color: #66543a;
+}
+.sheet-body[data-preset="minimal"] .sheet-section-title,
+.instance-shell[data-preset="minimal"] .sheet-section-title {
+  border-bottom-color: #343434;
+}
+.sheet-body[data-preset="minimal"] .sheet-ability,
+.instance-shell[data-preset="minimal"] .instance-resource {
+  border-color: #343434;
+  background: #191919;
+}
+.sheet-body[data-preset="minimal"] .sheet-section-title span,
+.instance-shell[data-preset="minimal"] .sheet-section-title span { display: none; }
+.sheet-body[data-preset="field"] .sheet-section-title,
+.instance-shell[data-preset="field"] .sheet-section-title { border-bottom-color: #69583f; }
+.sheet-body[data-preset="field"] .sheet-resource .resource-track,
+.instance-shell[data-preset="field"] .resource-track { background: #4a4030; }
+
+.combat-shell {
+  width: 100%;
+  max-width: 850px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 18px 20px 22px;
+  color: #ded2bd;
+  background: #171612;
+}
+.combat-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #494132;
+}
+.combat-header h1 {
+  margin: 0;
+  color: #eee3d1;
+  font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  font-size: 23px;
+  font-weight: 600;
+}
+.combat-header p { margin: 4px 0 0; color: #a18e6d; font-size: 9px; }
+.combat-active-mark { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: #b58b4f; box-shadow: 0 0 9px rgba(181,139,79,.45); }
+.combat-notice { margin: 10px 0; padding: 8px 10px; border-left: 2px solid #b58b4f; color: #d3c19f; background: #272116; font-size: 9px; }
+.combat-roster { margin-top: 16px; }
+.combat-roster-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid #39352d; }
+.combat-roster-heading h2 { margin: 0; color: #dfd2bd; font-family: Georgia, serif; font-size: 14px; font-weight: 600; }
+.combat-roster-heading span { color: #c3a06b; font-size: 10px; }
+.combat-creature { margin-top: 7px; border: 1px solid #413a2f; background: #201e19; }
+.combat-creature-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.combat-creature-head:hover { background: #29251e; }
+.combat-index { width: 25px; height: 25px; flex: 0 0 25px; display: grid; place-items: center; border: 1px solid #665238; color: #d3b27c; font-family: Georgia, serif; font-size: 11px; }
+.combat-creature-copy { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.combat-creature-copy > strong { overflow: hidden; color: #e5d7c1; font-family: Georgia, serif; font-size: 13px; font-weight: 600; text-overflow: ellipsis; }
+.combat-compact-meta { overflow: hidden; color: #928675; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.combat-compact-meta span { color: #b58b4f; }
+.combat-expand-label { flex: 0 0 auto; color: #c5a36e; font-size: 8px; }
+.combat-expanded { padding: 12px; border-top: 1px solid #413a2f; background: #1a1814; }
+.combat-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.combat-detail-grid h3, .combat-attribute-section h3 { margin: 0 0 8px; color: #d8c8ad; font-family: Georgia, serif; font-size: 11px; }
+.combat-resources, .combat-abilities { display: grid; gap: 7px; }
+.combat-resource { display: grid; gap: 5px; padding: 8px; border: 1px solid #3e382e; background: #211e18; }
+.combat-resource-head { display: flex; justify-content: space-between; gap: 8px; color: #cfc2ae; font-size: 9px; }
+.combat-resource-head span { color: #bd9a62; font-variant-numeric: tabular-nums; }
+.combat-resource .resource-track { height: 5px; }
+.combat-resource-inputs { display: flex; gap: 7px; }
+.combat-resource-inputs label { display: grid; gap: 3px; color: #8f8372; font-size: 7px; }
+.combat-resource-inputs input { width: 70px; padding: 5px; border: 1px solid #4a4235; border-radius: 0; color: #e6ddcf; background: #14130f; font-size: 9px; }
+.combat-resource-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.combat-resource-inline strong { color: #cfc2ae; font-size: 9px; }
+.combat-resource-inline input { width: 96px; min-width: 0; padding: 6px; border: 1px solid #4a4235; border-radius: 0; color: #e6ddcf; background: #14130f; font-size: 9px; }
+.combat-resource-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid #3e382e; color: #cfc2ae; background: #211e18; font-size: 9px; }
+.combat-resource-toggle input { accent-color: #bd965a; }
+.combat-ability { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid #3e382e; background: #211e18; }
+.combat-ability > div { min-width: 0; }
+.combat-ability strong { display: block; color: #e0c99e; font-family: Georgia, serif; font-size: 10px; }
+.combat-ability small { display: block; margin-top: 3px; color: #928675; font-size: 7px; }
+.combat-ability p { margin: 5px 0 0; color: #b1a694; font-size: 8px; line-height: 1.5; white-space: pre-wrap; }
+.combat-use-button { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #6a5638; color: #dfc28e; background: #2a241b; font-size: 8px; cursor: pointer; }
+.combat-use-button:hover { border-color: #a17d4b; background: #342a1e; }
+.combat-phase { display: grid; gap: 5px; margin-top: 12px; color: #a7977f; font-size: 8px; }
+.combat-phase select { width: 100%; padding: 7px 8px; border: 1px solid #514735; border-radius: 0; color: #e6ddcf; background: #15130f; font-size: 9px; }
+.combat-phase small { color: #968a78; line-height: 1.5; }
+.combat-attribute-section { margin-top: 13px; padding-top: 11px; border-top: 1px solid #413a2f; }
+.combat-attributes { display: flex; flex-wrap: wrap; gap: 5px; }
+.combat-attributes span { min-width: 75px; display: grid; gap: 3px; padding: 7px 9px; border: 1px solid #403a30; background: #211e18; }
+.combat-attributes small { color: #9b907f; font-size: 7px; }
+.combat-attributes strong { color: #e0c18c; font-family: Georgia, serif; font-size: 11px; }
+.combat-save-row { display: flex; justify-content: flex-end; margin-top: 12px; }
+.combat-save-row .button { min-height: 31px; font-size: 8px; }
+.combat-muted, .combat-empty-roster { color: #928675; font-size: 9px; line-height: 1.5; }
+.combat-empty { min-height: 330px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 25px; text-align: center; }
+.combat-empty-mark { width: 45px; height: 45px; display: grid; place-items: center; margin-bottom: 12px; border: 1px solid #79613e; color: #d2ad70; background: #272116; font-size: 19px; }
+.combat-empty h2 { margin: 0 0 7px; color: #e4dac9; font-family: Georgia, serif; font-size: 16px; font-weight: 500; }
+.combat-empty p { max-width: 290px; color: #948a7b; font-size: 9px; line-height: 1.55; }
+.combat-empty .button { margin-top: 8px; }
+
+@media (max-width: 600px) {
+  .combat-shell { padding: 14px 10px 18px; }
+  .combat-detail-grid { grid-template-columns: 1fr; }
+  .combat-header { gap: 8px; }
+  .combat-header h1 { font-size: 19px; }
+  .combat-creature-head { gap: 7px; padding: 8px; }
+  .combat-creature-copy > strong { font-size: 11px; }
+  .combat-expand-label { font-size: 7px; }
+}
