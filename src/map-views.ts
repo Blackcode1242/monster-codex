@@ -3,7 +3,7 @@ import { syncMapHealthHud } from "./map-hud";
 
 type Language = "pt" | "es" | "en";
 type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Array<{ id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number }>; phases?: Array<{ id: string; name: string; description: string }> };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Array<{ id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number }>; phases?: Array<{ id: string; name: string; description: string }> };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
@@ -159,10 +159,17 @@ async function adjustLinkedToken(itemId: string, delta: number): Promise<void> {
   await syncMapHealthHud();
 }
 
+function elementalTheme(creature: Creature): string {
+  if (creature.element === "blood" || creature.element === "death" || creature.element === "knowledge" || creature.element === "energy") return creature.element;
+  if (creature.sheetPreset === "field") return "blood";
+  if (creature.sheetPreset === "minimal") return "death";
+  return "knowledge";
+}
 function portrait(creature: Creature, className = "map-creature-portrait"): string {
+  const theme = elementalTheme(creature);
   return creature.imageUrl
     ? '<img class="' + className + '" src="' + esc(creature.imageUrl) + '" alt=""/>'
-    : '<div class="' + className + ' element-portrait element-' + esc(creature.element || "knowledge") + '">' + symbolFor(creature.element) + '</div>';
+    : '<div class="' + className + ' element-portrait element-' + theme + '">' + symbolFor(theme) + '</div>';
 }
 function symbolFor(element?: string): string {
   return element === "blood" ? "✹" : element === "death" ? "◒" : element === "energy" ? "ϟ" : "◉";
@@ -181,8 +188,9 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
   const resource = healthResource(linked.creature);
   const state = resource ? normalizeState(resource, linked.state[resource.id]) : null;
   const phase = linked.creature.phases?.find((item) => item.id === linked.phaseId) || linked.creature.phases?.[0];
+  const tokenTheme = elementalTheme(linked.creature);
   const abilities = (linked.creature.abilities || []).slice(0, 4);
-  app.innerHTML = '<main class="map-popover element-' + esc(linked.creature.element || "knowledge") + '" data-element="' + esc(linked.creature.element || "knowledge") + '"><header class="map-popover-header">' + portrait(linked.creature) + '<div class="map-popover-title"><h1>' + esc(linked.creature.name) + '</h1><p>' + esc([linked.creature.system, linked.creature.category].filter(Boolean).join(" · ")) + '</p></div><button id="map-close" title="' + tr(language, "close") + '">×</button></header>' +
+  app.innerHTML = '<main class="map-popover element-' + tokenTheme + '" data-element="' + tokenTheme + '"><header class="map-popover-header">' + portrait(linked.creature) + '<div class="map-popover-title"><h1>' + esc(linked.creature.name) + '</h1><p>' + esc([linked.creature.system, linked.creature.category].filter(Boolean).join(" · ")) + '</p></div><button id="map-close" title="' + tr(language, "close") + '">×</button></header>' +
     (resource && state ? '<section class="map-popover-health"><div class="map-popover-health-title"><span>' + esc(resource.name) + '</span><strong><b id="map-current">' + state.current + '</b> / ' + state.maximum + '</strong></div>' + renderHealth(resource, state) + '<div class="map-quick-adjust"><button type="button" data-delta="-1">−1</button><input id="map-adjust" type="number" step="1" placeholder="-5" aria-label="' + tr(language, "damage") + '"/><button type="button" id="map-apply-adjust">' + tr(language, "apply") + '</button><button type="button" data-delta="1">+1</button></div><p class="map-adjust-hint">Use um valor negativo para dano e positivo para cura. Enter aplica.</p></section>' : '<p class="map-no-health">' + tr(language, "noHealth") + '</p>') +
     (phase ? '<div class="map-phase"><span>' + tr(language, "phase") + '</span><strong>' + esc(phase.name) + '</strong></div>' : '') +
     (abilities.length ? '<section class="map-quick-abilities"><h2>' + tr(language, "abilities") + '</h2>' + abilities.map((ability) => '<article><strong>' + esc(ability.name) + '</strong><span>' + esc(ability.description || "") + '</span></article>').join("") + '</section>' : '') +
@@ -261,7 +269,7 @@ export async function renderMapCombatBoard(language: Language, app: HTMLDivEleme
     const resource = healthResource(entry.template);
     const state = resource ? normalizeState(resource, instance.resourceState?.[resource.id]) : null;
     const connected = Boolean(instance.tokenId);
-    return '<article class="map-board-card element-' + esc(entry.template.element || "knowledge") + '" data-element="' + esc(entry.template.element || "knowledge") + '">' +
+    return '<article class="map-board-card element-' + elementalTheme(entry.template) + '" data-element="' + elementalTheme(entry.template) + '">' +
       '<div class="map-board-card-header">' + portrait(entry.template) + '<div><strong>' + esc(entry.template.name) + '</strong><small>' + tr(language, "instances") + ' ' + (index + 1) + (connected ? "" : ' · ' + tr(language, "unlinked")) + '</small></div></div>' +
       (resource && state ? '<div class="map-board-hp"><div><span>' + esc(resource.name) + '</span><strong>' + state.current + ' / ' + state.maximum + '</strong></div><div class="map-hp-track"><span style="width:' + percent(state.current, state.maximum) + '%;background:' + healthColor(state.current, state.maximum) + '"></span></div></div><div class="map-board-adjust"><button data-board-delta="-1" data-instance="' + esc(instance.id) + '">−1</button><input type="number" data-board-adjust="' + esc(instance.id) + '" placeholder="-5"/><button data-board-apply="' + esc(instance.id) + '">' + tr(language, "apply") + '</button><button data-board-delta="1" data-instance="' + esc(instance.id) + '">+1</button></div>' : '<p class="map-no-health">' + tr(language, "noHealth") + '</p>') +
       '<button type="button" class="map-board-sheet" data-open-token="' + esc(instance.tokenId || "") + '" ' + (!instance.tokenId ? "disabled" : "") + '>' + tr(language, "fullSheet") + '</button></article>';
