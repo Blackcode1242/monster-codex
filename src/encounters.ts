@@ -489,7 +489,7 @@ export async function renderEncounterManager(
     });
 
     document.querySelector("#enc-batch-damage")?.addEventListener("click", function () {
-      if (!current || !isActive) return;
+      if (!current) return;
       const damage = Number(document.querySelector<HTMLInputElement>("#enc-batch-damage-value")?.value || 0);
       if (!Number.isFinite(damage) || damage <= 0) return;
       void applyBatchDamage(current.id, Math.floor(damage));
