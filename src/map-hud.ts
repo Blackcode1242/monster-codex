@@ -217,7 +217,7 @@ function imageSvg(value: HudValue, mode: "full" | "status", lang: "pt" | "es" | 
     '<rect x="20" y="20" width="960" height="150" rx="20" fill="none" stroke="url(#edge)" stroke-width="1.5"/>' +
     '<path d="M128 28 V162 M862 28 V162" stroke="' + palette.edge + '" stroke-opacity=".5" stroke-width="2"/>' +
     '<path d="M34 35 H100 M34 35 V55 M966 35 H900 M966 35 V55 M34 155 H100 M34 155 V135 M966 155 H900 M966 155 V135" fill="none" stroke="' + palette.accent + '" stroke-width="2.5" opacity=".65"/>' +
-    '<g opacity=".88">' + emblem + '</g>' +
+    '<g opacity=".48">' + palette.ornament + '</g><g opacity=".92">' + emblem + '</g>' +
     '<text x="155" y="52" fill="' + palette.accent + '" font-family="Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="4">' + theme + ' · MONSTER CODEX</text>' +
     '<text x="151" y="101" fill="' + palette.ink + '" font-family="' + palette.font + '" font-size="' + fontSize.toFixed(1) + '" font-weight="700">' + name + '</text>' +
     bar +
@@ -282,7 +282,8 @@ async function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full"
 async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): Promise<void> {
   const sig = signature(value, mode, lang, geometry.width, settings);
   const oldMeta = localMeta(existing);
-  if (oldMeta.signature === sig && oldMeta.version === HUD_VERSION && existing.attachedTo === token.id) return;
+  const desiredVisible = settings.followVisibility ? token.visible !== false : true;
+  if (oldMeta.signature === sig && oldMeta.version === HUD_VERSION && existing.attachedTo === token.id && existing.visible === desiredVisible) return;
   const behavior = disabledAttachmentBehaviors(settings);
   const nextImage = { width: SVG_WIDTH, height: SVG_HEIGHT, mime: "image/svg+xml", url: dataUrl(imageSvg(value, mode, lang)) };
   await OBR.scene.local.updateItems([existing as never], (drafts) => {
@@ -293,7 +294,7 @@ async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, val
       if (settings.followMovement) item.position = geometry.center;
       item.attachedTo = token.id;
       item.layer = "ATTACHMENT";
-      item.visible = settings.followVisibility ? token.visible !== false : true;
+      item.visible = desiredVisible;
       item.locked = true;
       item.disableHit = true;
       item.disableAutoZIndex = true;
