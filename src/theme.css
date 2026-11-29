@@ -769,3 +769,36 @@ body.map-popover-mode::before { display: none; }
   .encounter-batch-controls label { flex: 1; }
   .encounter-batch-controls input { width: 100%; }
 }
+
+
+/* 0.6.10 — element starter templates and creature duplication */
+.templates-dialog { width: min(690px, calc(100% - 24px)); max-width: 690px; }
+.templates-dialog-head { align-items: flex-start; gap: 14px; }
+.templates-dialog-head h2 { margin: 0; color: var(--gold-1); font: 700 20px/1.15 var(--f-display); }
+.templates-dialog-head .dialog-subtitle { max-width: 480px; margin: 7px 0 0; line-height: 1.5; }
+.element-template-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  padding: 8px 24px 18px;
+}
+.element-template-card {
+  display: flex; align-items: center; gap: 13px; min-width: 0; padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--element) 42%, transparent); border-radius: 14px;
+  color: var(--element-ink);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--element) 17%, transparent), rgba(0,0,0,.32));
+  text-align: left; cursor: pointer; transition: border-color .18s, transform .18s, background .18s;
+}
+.element-template-card:hover { border-color: var(--element); transform: translateY(-2px); background: linear-gradient(135deg, color-mix(in srgb, var(--element) 25%, transparent), rgba(0,0,0,.26)); }
+.element-template-mark {
+  flex: 0 0 42px; width: 42px; height: 48px; display: grid; place-items: center;
+  color: var(--element); border: 1px solid color-mix(in srgb, var(--element) 58%, transparent);
+  background: rgba(0,0,0,.25); clip-path: polygon(50% 0, 94% 18%, 88% 78%, 50% 100%, 12% 78%, 6% 18%);
+  font: 24px/1 Georgia, serif; text-shadow: 0 0 14px var(--element-glow);
+}
+.element-template-copy { display: grid; gap: 5px; min-width: 0; flex: 1; }
+.element-template-copy strong { color: var(--element-ink); font: 700 12px/1.15 var(--f-display); letter-spacing: .12em; text-transform: uppercase; }
+.element-template-copy small { color: var(--text-soft); font: 500 10px/1.45 var(--f-ui); }
+.element-template-arrow { color: var(--element); font: 18px/1 var(--f-ui); }
+.creature-card .small-icon.duplicate:hover { border-color: var(--element); color: var(--element-ink); }
+@media (max-width: 560px) {
+  .element-template-grid { grid-template-columns: 1fr; padding-left: 14px; padding-right: 14px; }
+}

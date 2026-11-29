@@ -17,7 +17,7 @@ type Creature = { id: string; name: string; system: string; category: string; de
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.6.9";
+const VERSION = "0.6.10";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -56,7 +56,10 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"Remover o registro de {name}? Esta ação não pode ser desfeita.", readSheet:"A ficha individual salva as alterações somente neste token.",
     combat:"Combate", sheetAppearance:"Aparência da ficha", presetCodex:"Códice", presetField:"Caderno de campo", presetMinimal:"Minimalista",
     abilityMode:"Execução da habilidade", abilityInfo:"Informativa / passiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Custo",
-    phases:"Fases e transformações", phaseHelp:"Fases controladas manualmente pelo Mestre. Nenhuma mudança automática será aplicada.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", currentPhase:"Fase atual", element:"Elemento", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", portrait:"Retrato da criatura", chooseImage:"Escolher imagem", removeImage:"Remover imagem", imageHelp:"Escolha uma imagem disponível nos assets do Owlbear.", editorIdentity:"Identidade", editorBuild:"Estrutura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Exibir como vida no mapa", quickControls:"Controles rápidos"
+    phases:"Fases e transformações", phaseHelp:"Fases controladas manualmente pelo Mestre. Nenhuma mudança automática será aplicada.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", currentPhase:"Fase atual", element:"Elemento", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", portrait:"Retrato da criatura", chooseImage:"Escolher imagem", removeImage:"Remover imagem", imageHelp:"Escolha uma imagem disponível nos assets do Owlbear.", editorIdentity:"Identidade", editorBuild:"Estrutura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Exibir como vida no mapa", quickControls:"Controles rápidos",
+    duplicate:"Duplicar ficha", duplicateSuffix:" (cópia)", editorDuplicate:"Criar cópia da criatura", editorTemplate:"Nova criatura · modelo",
+    templatesButton:"Modelos prontos", templatesTitle:"Modelos por elemento", templatesHelp:"Escolha um elemento para iniciar uma ficha-base. Os campos são editáveis e não impõem regras de um sistema específico.",
+    templateCardHelp:"Tema visual do elemento e barra de PV pronta para configurar.", templateName:"Nova criatura de {element}", healthResourceName:"PV"
   },
   es: {
     navLibrary:"Biblioteca", navEncounters:"Encuentros", overline:"CUADERNO DE CAMPO · ARCHIVO DEL DIRECTOR", subtitle:"COMPENDIO DE CRIATURAS", edition:"EDICIÓN", volume:"VOLUMEN I",
@@ -89,7 +92,10 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"¿Eliminar el registro de {name}? Esta acción no se puede deshacer.", readSheet:"La ficha individual guarda los cambios solamente en este token.",
     combat:"Combate", sheetAppearance:"Apariencia de la ficha", presetCodex:"Códice", presetField:"Cuaderno de campo", presetMinimal:"Minimalista",
     abilityMode:"Ejecución de la habilidad", abilityInfo:"Informativa / pasiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Coste",
-    phases:"Fases y transformaciones", phaseHelp:"Fases controladas manualmente por el Director. No se aplicarán cambios automáticos.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", currentPhase:"Fase actual", element:"Elemento", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", portrait:"Retrato de la criatura", chooseImage:"Elegir imagen", removeImage:"Quitar imagen", imageHelp:"Elige una imagen disponible en los assets de Owlbear.", editorIdentity:"Identidad", editorBuild:"Estructura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Mostrar como vida en el mapa", quickControls:"Controles rápidos"
+    phases:"Fases y transformaciones", phaseHelp:"Fases controladas manualmente por el Director. No se aplicarán cambios automáticos.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", currentPhase:"Fase actual", element:"Elemento", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", portrait:"Retrato de la criatura", chooseImage:"Elegir imagen", removeImage:"Quitar imagen", imageHelp:"Elige una imagen disponible en los assets de Owlbear.", editorIdentity:"Identidad", editorBuild:"Estructura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Mostrar como vida en el mapa", quickControls:"Controles rápidos",
+    duplicate:"Duplicar ficha", duplicateSuffix:" (copia)", editorDuplicate:"Crear copia de la criatura", editorTemplate:"Nueva criatura · modelo",
+    templatesButton:"Modelos listos", templatesTitle:"Modelos por elemento", templatesHelp:"Elige un elemento para iniciar una ficha base. Los campos son editables y no imponen reglas de un sistema específico.",
+    templateCardHelp:"Tema visual del elemento y barra de PV lista para configurar.", templateName:"Nueva criatura de {element}", healthResourceName:"PV"
   },
   en: {
     navLibrary:"Library", navEncounters:"Encounters", overline:"FIELD JOURNAL · GAME MASTER ARCHIVE", subtitle:"CREATURE COMPENDIUM", edition:"EDITION", volume:"VOLUME I",
@@ -122,7 +128,10 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"Remove the {name} record? This action cannot be undone.", readSheet:"The individual sheet saves changes only to this token.",
     combat:"Combat", sheetAppearance:"Sheet appearance", presetCodex:"Codex", presetField:"Field journal", presetMinimal:"Minimal",
     abilityMode:"Ability execution", abilityInfo:"Informational / passive", abilityManual:"Record manual use", abilityResource:"Spend a resource", abilityResourceSelect:"Resource used", abilityCost:"Cost",
-    phases:"Phases and transformations", phaseHelp:"Phases are controlled manually by the Game Master. No automatic transitions will be applied.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", currentPhase:"Current phase", element:"Element", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", portrait:"Creature portrait", chooseImage:"Choose image", removeImage:"Remove image", imageHelp:"Choose an image already available in Owlbear assets.", editorIdentity:"Identity", editorBuild:"Structure", editorAbilities:"Abilities", editorPhases:"Phases", healthDisplay:"Display as map health", quickControls:"Quick controls"
+    phases:"Phases and transformations", phaseHelp:"Phases are controlled manually by the Game Master. No automatic transitions will be applied.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", currentPhase:"Current phase", element:"Element", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", portrait:"Creature portrait", chooseImage:"Choose image", removeImage:"Remove image", imageHelp:"Choose an image already available in Owlbear assets.", editorIdentity:"Identity", editorBuild:"Structure", editorAbilities:"Abilities", editorPhases:"Phases", healthDisplay:"Display as map health", quickControls:"Quick controls",
+    duplicate:"Duplicate sheet", duplicateSuffix:" (copy)", editorDuplicate:"Create creature copy", editorTemplate:"New creature · template",
+    templatesButton:"Ready templates", templatesTitle:"Templates by element", templatesHelp:"Choose an element to start a base sheet. Fields are editable and do not impose any specific game system rules.",
+    templateCardHelp:"Element visual theme and a health bar ready to configure.", templateName:"New {element} creature", healthResourceName:"HP"
   }
 };
 
@@ -299,19 +308,20 @@ function render(): void {
   visible.forEach(function (c) {
     const count = c.attributes.length + c.resources.length + c.abilities.length;
     const chip = function (glyph: string, label: string, n: number): string { return n ? '<span class="stat-chip" title="' + esc(label) + '"><i>' + glyph + '</i>' + n + '</span>' : ""; };
-    rows += '<article class="creature-card element-' + c.element + '" data-element="' + c.element + '"><div class="card-art">' + portraitMarkup(c, "card-portrait") + '<span class="card-element"><i>' + elementSymbol(c.element) + '</i>' + esc(tr(c.element)) + '</span></div><div class="card-body"><h3>' + esc(c.name) + '</h3><p class="card-meta">' + esc([c.system || tr("unknownSystem"), c.category].filter(Boolean).join(" · ")) + '</p>' + (c.description ? '<p class="card-description">' + esc(c.description) + '</p>' : "") + '<div class="card-stats">' + chip("❖", tr("statAttributes"), c.attributes.length) + chip("▰", tr("statResources"), c.resources.length) + chip("✧", tr("statAbilities"), c.abilities.length) + chip("◐", tr("statPhases"), c.phases.length) + '</div></div><div class="card-actions"><button class="card-open open-sheet" data-id="' + esc(c.id) + '" type="button">' + tr("openSheet") + ' <span>↗</span></button><button class="small-icon edit" data-id="' + esc(c.id) + '" type="button" title="' + tr("edit") + '">✎</button><button class="small-icon delete" data-id="' + esc(c.id) + '" type="button" title="' + tr("del") + '">×</button></div></article>';
+    rows += '<article class="creature-card element-' + c.element + '" data-element="' + c.element + '"><div class="card-art">' + portraitMarkup(c, "card-portrait") + '<span class="card-element"><i>' + elementSymbol(c.element) + '</i>' + esc(tr(c.element)) + '</span></div><div class="card-body"><h3>' + esc(c.name) + '</h3><p class="card-meta">' + esc([c.system || tr("unknownSystem"), c.category].filter(Boolean).join(" · ")) + '</p>' + (c.description ? '<p class="card-description">' + esc(c.description) + '</p>' : "") + '<div class="card-stats">' + chip("❖", tr("statAttributes"), c.attributes.length) + chip("▰", tr("statResources"), c.resources.length) + chip("✧", tr("statAbilities"), c.abilities.length) + chip("◐", tr("statPhases"), c.phases.length) + '</div></div><div class="card-actions"><button class="card-open open-sheet" data-id="' + esc(c.id) + '" type="button">' + tr("openSheet") + ' <span>↗</span></button><button class="small-icon edit" data-id="' + esc(c.id) + '" type="button" title="' + tr("edit") + '">✎</button><button class="small-icon duplicate" data-duplicate-id="' + esc(c.id) + '" type="button" title="' + tr("duplicate") + '" aria-label="' + tr("duplicate") + '">⧉</button><button class="small-icon delete" data-id="' + esc(c.id) + '" type="button" title="' + tr("del") + '">×</button></div></article>';
   });
   const empty = visible.length ? rows : (searchTerm || selectedCategory !== "Todas"
     ? '<div class="empty-state"><div class="empty-mark">⌕</div><h3>' + tr("noneFound") + '</h3><p>' + tr("noMatch") + '</p></div>'
     : '<div class="empty-state"><div class="empty-mark">✧</div><h3>' + tr("emptyTitle") + '</h3><p>' + tr("emptyText") + '</p><button class="button button-primary" id="empty-new" type="button">＋ ' + tr("addFirst") + '</button></div>');
 
-  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><span class="brand-kicker">' + tr("libraryKicker") + '</span><h1>Monster <span>Codex</span></h1><p class="brand-sub">' + tr("subtitle") + '</p></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button><button type="button" class="main-nav-button" id="show-hud-settings">' + htr("nav") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
+  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><span class="brand-kicker">' + tr("libraryKicker") + '</span><h1>Monster <span>Codex</span></h1><p class="brand-sub">' + tr("subtitle") + '</p></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button><button type="button" class="main-nav-button" id="show-hud-settings">' + htr("nav") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button><button class="button button-quiet" id="creature-templates" type="button">' + tr("templatesButton") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
   '<dialog id="creature-dialog" class="codex-dialog creature-editor-dialog"><form id="creature-form" method="dialog"><div class="dialog-head"><div><h2 id="dialog-title">' + tr("editorNew") + '</h2></div><button type="button" class="dialog-close" id="dialog-close">×</button></div><nav class="editor-tabs"><button type="button" class="editor-tab is-active" data-editor-tab="identity">' + tr("editorIdentity") + '</button><button type="button" class="editor-tab" data-editor-tab="build">' + tr("editorBuild") + '</button><button type="button" class="editor-tab" data-editor-tab="abilities">' + tr("editorAbilities") + '</button><button type="button" class="editor-tab" data-editor-tab="phases">' + tr("editorPhases") + '</button></nav><div class="editor-scroll"><input type="hidden" id="creature-id"/>' +
   '<section class="editor-panel is-active" data-editor-panel="identity"><div class="identity-editor-grid"><div class="portrait-editor"><div id="creature-portrait-preview" class="portrait-preview"><span>✧</span></div><strong>' + tr("portrait") + '</strong><p>' + tr("imageHelp") + '</p><div class="portrait-actions"><button type="button" class="button button-quiet" id="choose-image">' + tr("chooseImage") + '</button><button type="button" class="button button-quiet" id="image-from-token">' + tr("portraitFromToken") + '</button><button type="button" class="button button-quiet" id="image-from-url">' + tr("portraitFromUrl") + '</button><button type="button" class="text-action" id="remove-image">' + tr("removeImage") + '</button></div><div class="portrait-url-row" id="portrait-url-row" hidden><input id="portrait-url" type="url" placeholder="https://..."/><button type="button" class="button button-primary" id="portrait-url-apply">' + tr("portraitApply") + '</button></div><p class="portrait-status" id="portrait-status" role="status"></p></div><div class="identity-fields"><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="4" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label><div class="field-label element-field"><span>' + tr("element") + '</span><input type="hidden" id="creature-element" value="knowledge"/><div class="element-picker" id="element-picker">' + (["blood", "death", "knowledge", "energy"] as ElementTheme[]).map(function (el) { return '<button type="button" class="element-choice element-' + el + '" data-element-choice="' + el + '"><i>' + elementSymbol(el) + '</i><b>' + tr(el) + '</b></button>'; }).join("") + '</div></div></div></div></section>' +
   '<section class="editor-panel" data-editor-panel="build"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("attributes") + '</h3><p>' + tr("attrHelp") + '</p></div><button type="button" class="add-row" id="add-attribute">＋ ' + tr("add") + '</button></div><div id="attributes-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("resources") + '</h3><p>' + tr("resourceHelp") + '</p></div><button type="button" class="add-row" id="add-resource">＋ ' + tr("add") + '</button></div><div id="resources-editor" class="collection-editor"></div></section></section>' +
   '<section class="editor-panel" data-editor-panel="abilities"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section></section>' +
   '<section class="editor-panel" data-editor-panel="phases"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("phases") + '</h3><p>' + tr("phaseHelp") + '</p></div><button type="button" class="add-row" id="add-phase">＋ ' + tr("addPhase") + '</button></div><div id="phases-editor" class="collection-editor"></div></section></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
-  '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>' +
+  '<dialog id="templates-dialog" class="codex-dialog templates-dialog"><div class="dialog-head templates-dialog-head"><div><h2>' + tr("templatesTitle") + '</h2><p class="dialog-subtitle">' + tr("templatesHelp") + '</p></div><button type="button" class="dialog-close" id="templates-close">×</button></div><div class="element-template-grid">' + (["blood", "death", "knowledge", "energy"] as ElementTheme[]).map(function (element) { return '<button type="button" class="element-template-card element-' + element + '" data-template-element="' + element + '"><span class="element-template-mark">' + elementSymbol(element) + '</span><span class="element-template-copy"><strong>' + tr(element) + '</strong><small>' + tr("templateCardHelp") + '</small></span><span class="element-template-arrow">→</span></button>'; }).join("") + '</div><div class="dialog-actions"><button type="button" class="button button-quiet" id="templates-cancel">' + tr("cancel") + '</button></div></dialog>' +
+  '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-quiet" id="sheet-duplicate">' + tr("duplicate") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>' +
   '<dialog id="hud-settings-dialog" class="codex-dialog hud-settings-dialog"><form method="dialog"><div class="dialog-head"><div><h2>' + htr("title") + '</h2><p class="dialog-subtitle">' + htr("intro") + '</p></div><button type="button" class="dialog-close" id="hud-settings-close">×</button></div><div class="hud-settings-body"><label class="hud-setting-field"><span>' + htr("visibility") + '</span><select id="hud-visibility"><option value="gm-only">' + htr("gmOnly") + '</option><option value="status">' + htr("statusOnly") + '</option></select></label><p class="hud-setting-help" id="hud-visibility-help">' + htr("gmOnlyHelp") + '</p><label class="hud-setting-switch"><span><strong>' + htr("followMovement") + '</strong><small>' + htr("followMovementHelp") + '</small></span><input type="checkbox" id="hud-follow-movement"/></label><label class="hud-setting-switch"><span><strong>' + htr("followVisibility") + '</strong><small>' + htr("followVisibilityHelp") + '</small></span><input type="checkbox" id="hud-follow-visibility"/></label><label class="hud-setting-switch"><span><strong>' + htr("deleteWithToken") + '</strong><small>' + htr("deleteWithTokenHelp") + '</small></span><input type="checkbox" id="hud-delete-with-token"/></label><div class="hud-setting-fixed"><strong>' + htr("duplicate") + '</strong><small>' + htr("duplicateHelp") + '</small><span>✓</span></div><p class="hud-settings-readonly" id="hud-settings-readonly" hidden>' + htr("readOnly") + '</p></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="hud-settings-cancel">' + htr("cancel") + '</button><button type="button" class="button button-primary" id="hud-settings-save">' + htr("save") + '</button></div></form></dialog>';
 
   bindMain();
@@ -391,6 +401,18 @@ function bindMain(): void {
     button.addEventListener("click", function () { selectedCategory = button.dataset.category || "Todas"; render(); });
   });
   const dialog = document.querySelector<HTMLDialogElement>("#creature-dialog");
+  const templatesDialog = document.querySelector<HTMLDialogElement>("#templates-dialog");
+  document.querySelector("#creature-templates")?.addEventListener("click", function () { if (templatesDialog && !templatesDialog.open) templatesDialog.showModal(); });
+  document.querySelector("#templates-close")?.addEventListener("click", function () { templatesDialog?.close(); });
+  document.querySelector("#templates-cancel")?.addEventListener("click", function () { templatesDialog?.close(); });
+  document.querySelectorAll<HTMLButtonElement>("[data-template-element]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const element = button.dataset.templateElement as ElementTheme | undefined;
+      if (element !== "blood" && element !== "death" && element !== "knowledge" && element !== "energy") return;
+      templatesDialog?.close();
+      openEditor(undefined, "template", element);
+    });
+  });
   document.querySelector("#new-creature")?.addEventListener("click", function () { openEditor(); });
   document.querySelector("#empty-new")?.addEventListener("click", function () { openEditor(); });
   document.querySelector("#dialog-close")?.addEventListener("click", function () { dialog?.close(); });
@@ -448,6 +470,12 @@ function bindMain(): void {
   document.querySelector("#remove-image")?.addEventListener("click", function () { draftImageUrl = ""; renderPortraitPreview(); });
   document.querySelector<HTMLSelectElement>("#creature-element")?.addEventListener("change", renderPortraitPreview);
   document.querySelector<HTMLInputElement>("#name")?.addEventListener("input", renderPortraitPreview);
+  document.querySelectorAll<HTMLButtonElement>("[data-duplicate-id]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const source = creatures.find(function (c) { return c.id === button.dataset.duplicateId; });
+      if (source) duplicateCreature(source);
+    });
+  });
   document.querySelectorAll<HTMLButtonElement>(".edit").forEach(function (button) {
     button.addEventListener("click", function () { const found = creatures.find(function (c) { return c.id === button.dataset.id; }); if (found) openEditor(found); });
   });
@@ -464,23 +492,24 @@ function bindMain(): void {
   document.querySelector<HTMLFormElement>("#creature-form")?.addEventListener("submit", function (event) { event.preventDefault(); saveEditor(); });
 }
 
-function openEditor(creature?: Creature): void {
+function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" | "edit" = creature ? "edit" : "new", templateElement?: ElementTheme): void {
   const dialog = document.querySelector<HTMLDialogElement>("#creature-dialog");
   const form = document.querySelector<HTMLFormElement>("#creature-form");
   if (!dialog || !form) return;
   form.reset();
   document.querySelector<HTMLInputElement>("#creature-id")!.value = creature?.id || "";
-  document.querySelector<HTMLInputElement>("#name")!.value = creature?.name || "";
+  const selectedElement = creature?.element || templateElement || "knowledge";
+  document.querySelector<HTMLInputElement>("#name")!.value = creature?.name || (mode === "template" ? tr("templateName").replace("{element}", tr(selectedElement)) : "");
   document.querySelector<HTMLInputElement>("#system")!.value = creature?.system || "";
   document.querySelector<HTMLInputElement>("#category")!.value = creature?.category || "";
   document.querySelector<HTMLTextAreaElement>("#description")!.value = creature?.description || "";
-  document.querySelector<HTMLSelectElement>("#creature-element")!.value = creature?.element || "knowledge";
+  document.querySelector<HTMLInputElement>("#creature-element")!.value = selectedElement;
   draftImageUrl = creature?.imageUrl || "";
   const urlRow = document.querySelector<HTMLElement>("#portrait-url-row"); if (urlRow) urlRow.hidden = true;
   const portraitStatus = document.querySelector<HTMLElement>("#portrait-status"); if (portraitStatus) portraitStatus.textContent = "";
-  document.querySelector<HTMLElement>("#dialog-title")!.textContent = creature ? tr("editorEdit") : tr("editorNew");
+  document.querySelector<HTMLElement>("#dialog-title")!.textContent = mode === "duplicate" ? tr("editorDuplicate") : mode === "template" ? tr("editorTemplate") : creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
-  draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : [];
+  draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
   draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0 }, v); }) : [];
   draftPhases = creature ? (creature.phases || []).map(function (v) { return Object.assign({}, v); }) : [];
   renderCollections();
@@ -609,6 +638,28 @@ function showResource(r: Resource, state: ResourceState): string {
   return state.value || "—";
 }
 
+function duplicateCreature(source: Creature): void {
+  const resourceIds = new Map<string, string>();
+  const resources = source.resources.map(function (resource) {
+    const nextId = createId();
+    resourceIds.set(resource.id, nextId);
+    return Object.assign({}, resource, { id:nextId });
+  });
+  const duplicate: Creature = {
+    ...source,
+    id:createId(),
+    name:source.name + tr("duplicateSuffix"),
+    attributes:source.attributes.map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
+    resources,
+    abilities:source.abilities.map(function (ability) {
+      return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "" });
+    }),
+    phases:(source.phases || []).map(function (phase) { return Object.assign({}, phase, { id:createId() }); }),
+    createdAt:Date.now()
+  };
+  openEditor(duplicate, "duplicate");
+}
+
 function openSheet(id: string): void {
   const c = creatures.find(function (v) { return v.id === id; });
   const dialog = document.querySelector<HTMLDialogElement>("#sheet-dialog");
@@ -630,6 +681,7 @@ function openSheet(id: string): void {
   body.className = "sheet-body element-" + c.element;
   body.innerHTML = markup;
   document.querySelector<HTMLButtonElement>("#sheet-edit")!.onclick = function () { dialog.close(); openEditor(c); };
+  document.querySelector<HTMLButtonElement>("#sheet-duplicate")!.onclick = function () { dialog.close(); duplicateCreature(c); };
   document.querySelector<HTMLButtonElement>("#sheet-link")!.onclick = function () { void linkSelectedToken(c); };
   document.querySelector<HTMLButtonElement>("#sheet-close")!.onclick = function () { dialog.close(); };
   document.querySelector<HTMLButtonElement>("#sheet-close-bottom")!.onclick = function () { dialog.close(); };
