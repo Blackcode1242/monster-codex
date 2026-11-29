@@ -17,7 +17,7 @@ type Creature = { id: string; name: string; system: string; category: string; de
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.6.6";
+const VERSION = "0.6.7";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -817,9 +817,6 @@ function start(): void {
   OBR.onReady(function () {
     document.body.classList.add("obr-ready");
     void setupContextMenu();
-    // Fallback renderer: also starts when an existing Owlbear room has not refreshed its manifest yet.
-    // The background page remains the primary long-lived renderer; local HUD deduplication reconciles both.
-    setupMapHealthHud();
     void removeLegacyCombatPanel();
     console.info("Monster Codex " + VERSION + " connected to Owlbear Rodeo.");
   });
