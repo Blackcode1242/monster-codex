@@ -5,7 +5,7 @@ type ResourceKind = "bar" | "number" | "text" | "toggle";
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean };
 type Ability = { id: string; name: string; description: string; mode?: "info" | "manual" | "resource"; resourceId?: string; cost?: number };
 type Phase = { id: string; name: string; description: string };
-type Creature = { id: string; name: string; system: string; category: string; description: string; resources: Resource[]; abilities: Ability[]; phases?: Phase[]; sheetPreset?: string };
+type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Array<{ id: string; label: string; value: string }>; resources: Resource[]; abilities: Ability[]; phases?: Phase[]; sheetPreset?: string };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type Instance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string };
 type Entry = { id: string; template: Creature; instances: Instance[] };
@@ -109,17 +109,19 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
     };
   }
 
-  async function mutateInstance(instanceId: string, mutator: (instance: Instance, creature: Creature) => void): Promise<void> {
+  async function mutateInstance(instanceId: string, mutator: (instance: Instance, creature: Creature) => boolean | void): Promise<void> {
     try {
       const latest = await readData();
       let found = false;
+      let blocked = false;
       latest.encounters.forEach(function (encounter) {
         encounter.entries.forEach(function (entry) {
           const instance = entry.instances.find(function (item) { return item.id === instanceId; });
-          if (instance) { mutator(instance, entry.template); found = true; }
+          if (instance) { if (mutator(instance, entry.template) === false) blocked = true; found = true; }
         });
       });
       if (!found) throw new Error("Combat instance not found");
+      if (blocked) { notice = tr(language, "insufficient"); paint(); return; }
       await OBR.scene.setMetadata({ [SCENE_KEY]: latest });
       notice = tr(language, "saved");
       paint();
@@ -168,7 +170,8 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
             resource.name + " " + (state.value || "—");
         }).join(" · ");
         const phase = (creature.phases || []).find(function (item) { return item.id === instance.phaseId; }) || (creature.phases || [])[0];
-        const compact = '<div class="combat-compact-meta">' + esc([creature.system, creature.category].filter(Boolean).join(" · ")) + (resourceSummary ? ' <span>·</span> ' + esc(resourceSummary) : "") + '</div>';
+        const tokenSummary = instance.tokenId ? tr(language, "token") + " " + instance.tokenId.slice(-5) : tr(language, "unlinked");
+        const compact = '<div class="combat-compact-meta">' + esc([creature.system, creature.category, tokenSummary].filter(Boolean).join(" · ")) + (resourceSummary ? ' <span>·</span> ' + esc(resourceSummary) : "") + '</div>';
         let details = "";
         if (isExpanded) {
           const resources = creature.resources.length ? creature.resources.map(function (resource) {
@@ -232,25 +235,32 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
           const instanceId = button.dataset.instance || "";
           void mutateInstance(instanceId, function (instance, creature) {
             const ability = creature.abilities.find(function (item) { return item.id === abilityId; });
-            if (!ability) return;
-            if (!instance.abilityUses) instance.abilityUses = {};
-            instance.abilityUses[abilityId] = clamp(instance.abilityUses[abilityId]) + 1;
+            if (!ability) return false;
+            let resourceState: ResourceState | null = null;
+            let resourceId = "";
             if (ability.mode === "resource") {
               const resource = creature.resources.find(function (item) { return item.id === ability.resourceId; });
-              if (!resource) return;
+              if (!resource || (resource.kind !== "bar" && resource.kind !== "number")) return false;
               const state = normalizeResourceState(resource, instance.resourceState?.[resource.id]);
               const cost = clamp(ability.cost);
               if (resource.kind === "bar") {
-                if (state.current < cost) { notice = tr(language, "insufficient"); instance.abilityUses[abilityId] = Math.max(0, instance.abilityUses[abilityId] - 1); return; }
+                if (state.current < cost) return false;
                 state.current -= cost;
-              } else if (resource.kind === "number") {
+              } else {
                 const current = clamp(state.value);
-                if (current < cost) { notice = tr(language, "insufficient"); instance.abilityUses[abilityId] = Math.max(0, instance.abilityUses[abilityId] - 1); return; }
+                if (current < cost) return false;
                 state.value = String(current - cost);
-              } else return;
-              if (!instance.resourceState) instance.resourceState = {};
-              instance.resourceState[resource.id] = state;
+              }
+              resourceState = state;
+              resourceId = resource.id;
             }
+            if (!instance.abilityUses) instance.abilityUses = {};
+            instance.abilityUses[abilityId] = clamp(instance.abilityUses[abilityId]) + 1;
+            if (resourceState && resourceId) {
+              if (!instance.resourceState) instance.resourceState = {};
+              instance.resourceState[resourceId] = resourceState;
+            }
+            return true;
           });
         });
       });
