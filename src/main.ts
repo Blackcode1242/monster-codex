@@ -281,6 +281,8 @@ function bindMain(): void {
     } catch (error) { console.error("Monster Codex: image selection failed.", error); }
   });
   document.querySelector("#remove-image")?.addEventListener("click", function () { draftImageUrl = ""; renderPortraitPreview(); });
+  document.querySelector<HTMLSelectElement>("#creature-element")?.addEventListener("change", renderPortraitPreview);
+  document.querySelector<HTMLInputElement>("#name")?.addEventListener("input", renderPortraitPreview);
   document.querySelectorAll<HTMLButtonElement>(".edit").forEach(function (button) {
     button.addEventListener("click", function () { const found = creatures.find(function (c) { return c.id === button.dataset.id; }); if (found) openEditor(found); });
   });
