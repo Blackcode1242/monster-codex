@@ -11,7 +11,7 @@ type Creature = { id: string; name: string; system: string; category: string; de
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState> };
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
