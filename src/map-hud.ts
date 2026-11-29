@@ -123,7 +123,6 @@ export async function saveMapHealthHudSettings(settings: HudSettings): Promise<v
   if (!OBR.isReady) throw new Error("Owlbear is not ready");
   if (await OBR.player.getRole() !== "GM") throw new Error("Only the GM can change HUD settings");
   await OBR.room.setMetadata({ [SETTINGS_KEY]: normalizeSettings(settings) });
-  await syncMapHealthHud();
 }
 function findHealth(creature: Creature, states: Record<string, ResourceState> = {}): HudValue | null {
   const resources = Array.isArray(creature.resources) ? creature.resources : [];
