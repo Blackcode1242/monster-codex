@@ -9,7 +9,7 @@ type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
-type LinkedToken = { item: Record<string, unknown>; creature: Creature; state: Record<string, ResourceState>; encounterId?: string; instanceId?: string };
+type LinkedToken = { item: Record<string, unknown>; creature: Creature; state: Record<string, ResourceState>; encounterId?: string; instanceId?: string; phaseId?: string };
 
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const INSTANCE_KEY = EXTENSION_ID + "/instance";
@@ -102,7 +102,7 @@ function openFullSheet(itemId: string): Promise<void> {
 function selectedLinkedToken(item: Record<string, unknown>): LinkedToken | null {
   const raw = obj(obj(item.metadata)[INSTANCE_KEY]);
   if (raw.encounterId || !raw.template || typeof raw.template !== "object") return null;
-  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState> };
+  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined };
 }
 async function getLinkedToken(itemId: string): Promise<LinkedToken | null> {
   const found = await OBR.scene.items.getItems([itemId]);
@@ -115,7 +115,7 @@ async function getLinkedToken(itemId: string): Promise<LinkedToken | null> {
     const encounter = data.encounters.find((candidate) => candidate.id === raw.encounterId);
     for (const entry of encounter?.entries || []) {
       const instance = entry.instances.find((candidate) => candidate.id === raw.instanceId);
-      if (instance) return { item, creature:entry.template, state:instance.resourceState || {}, encounterId:encounter!.id, instanceId:instance.id };
+      if (instance) return { item, creature:entry.template, state:instance.resourceState || {}, encounterId:encounter!.id, instanceId:instance.id, phaseId:instance.phaseId };
     }
     return null;
   }
@@ -180,7 +180,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
   if (!linked) { app.innerHTML = '<main class="map-popover"><p>' + tr(language, "notFound") + '</p></main>'; return; }
   const resource = healthResource(linked.creature);
   const state = resource ? normalizeState(resource, linked.state[resource.id]) : null;
-  const phase = linked.creature.phases?.find((item) => item.id === (linked.item as Record<string, unknown>).phaseId) || linked.creature.phases?.[0];
+  const phase = linked.creature.phases?.find((item) => item.id === linked.phaseId) || linked.creature.phases?.[0];
   const abilities = (linked.creature.abilities || []).slice(0, 4);
   app.innerHTML = '<main class="map-popover element-' + esc(linked.creature.element || "knowledge") + '" data-element="' + esc(linked.creature.element || "knowledge") + '"><header class="map-popover-header">' + portrait(linked.creature) + '<div class="map-popover-title"><h1>' + esc(linked.creature.name) + '</h1><p>' + esc([linked.creature.system, linked.creature.category].filter(Boolean).join(" · ")) + '</p></div><button id="map-close" title="' + tr(language, "close") + '">×</button></header>' +
     (resource && state ? '<section class="map-popover-health"><div class="map-popover-health-title"><span>' + esc(resource.name) + '</span><strong><b id="map-current">' + state.current + '</b> / ' + state.maximum + '</strong></div>' + renderHealth(resource, state) + '<div class="map-quick-adjust"><button type="button" data-delta="-1">−1</button><input id="map-adjust" type="number" step="1" placeholder="-5" aria-label="' + tr(language, "damage") + '"/><button type="button" id="map-apply-adjust">' + tr(language, "apply") + '</button><button type="button" data-delta="1">+1</button></div><p class="map-adjust-hint">Use um valor negativo para dano e positivo para cura. Enter aplica.</p></section>' : '<p class="map-no-health">' + tr(language, "noHealth") + '</p>') +
