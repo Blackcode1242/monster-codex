@@ -512,10 +512,13 @@ export async function renderEncounterManager(
     latest.encounters.forEach(function (encounter) {
       encounter.entries.forEach(function (entry) {
         if (encounter.id === encounterId) {
+          const previousLength = entry.instances.length;
           const found = entry.instances.find(function (instance) { return instance.id === instanceId; });
-          if (found) tokenId = found.tokenId || "";
-          entry.instances = entry.instances.filter(function (instance) { return instance.id !== instanceId; });
-          entry.quantity = Math.max(entry.instances.length, entry.quantity - 1);
+          if (found) {
+            tokenId = found.tokenId || "";
+            entry.instances = entry.instances.filter(function (instance) { return instance.id !== instanceId; });
+            if (entry.instances.length < previousLength) entry.quantity = Math.max(entry.instances.length, entry.quantity - 1);
+          }
         }
       });
     });
