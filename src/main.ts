@@ -4,7 +4,7 @@ import "./theme.css";
 import { renderEncounterManager, renderEncounterInstancePage } from "./encounters";
 import { renderMapTokenPopover, removeLegacyCombatPanel } from "./map-views";
 import { barMarkup, symbolFor } from "./ui";
-import { setupMapHealthHud, syncMapHealthHud, getMapHealthHudSettings, saveMapHealthHudSettings } from "./map-hud";
+import { setupMapHealthHud, getMapHealthHudSettings, saveMapHealthHudSettings } from "./map-hud";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle";
@@ -656,7 +656,6 @@ async function linkSelectedToken(c: Creature): Promise<void> {
     await OBR.scene.items.updateItems([token], function (items) {
       items.forEach(function (item) { item.metadata[META_KEY] = linked; });
     });
-    await syncMapHealthHud();
     alert(tr("linked"));
     document.querySelector<HTMLDialogElement>("#sheet-dialog")?.close();
   } catch (error) { console.error("Monster Codex: link failed", error); alert(tr("linkFail")); }
@@ -775,7 +774,6 @@ async function openInstancePage(itemId: string): Promise<void> {
             if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId });
           });
         });
-        await syncMapHealthHud();
         alert(tr("saved"));
       } catch (error) { console.error(error); alert(tr("saveFail")); }
     });
@@ -792,6 +790,14 @@ function start(): void {
   const params = new URLSearchParams(window.location.search);
   const mode = params.get("mode");
   const itemId = params.get("itemId") || "";
+  if (mode === "background") {
+    document.body.classList.add("background-mode");
+    OBR.onReady(function () {
+      setupMapHealthHud();
+      console.info("Monster Codex " + VERSION + " background HUD connected to Owlbear Rodeo.");
+    });
+    return;
+  }
   if (mode === "instance" && itemId) {
     document.body.classList.add("instance-mode");
     OBR.onReady(function () { document.body.classList.add("obr-ready"); void openInstancePage(itemId); });
@@ -811,7 +817,6 @@ function start(): void {
   OBR.onReady(function () {
     document.body.classList.add("obr-ready");
     void setupContextMenu();
-    setupMapHealthHud();
     void removeLegacyCombatPanel();
     console.info("Monster Codex " + VERSION + " connected to Owlbear Rodeo.");
   });
