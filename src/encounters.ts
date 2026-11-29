@@ -47,7 +47,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"O gerenciamento de encontros está disponível apenas para o Mestre.",
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
-    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", current:"Atual", maximum:"Máximo",
+    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", current:"Atual", maximum:"Máximo",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
     missingInstance:"Esta instância não existe mais neste encontro. Reabra o gerenciamento para atualizar os dados.",
@@ -77,7 +77,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"La gestión de encuentros está disponible solo para el Director.",
     sceneError:"Abre una escena de Owlbear para preparar y gestionar encuentros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCUENTRO", instanceHelp:"Estado exclusivo de esta criatura en este encuentro.",
-    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", current:"Actual", maximum:"Máximo",
+    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase actual", current:"Actual", maximum:"Máximo",
     on:"Activado", off:"Desactivado", saveState:"Guardar estado", saved:"Estado de la criatura guardado.",
     stateError:"No se pudo guardar el estado de esta instancia.", close:"Cerrar ficha",
     missingInstance:"Esta instancia ya no existe en este encuentro. Abre de nuevo la gestión para actualizar los datos.",
@@ -107,7 +107,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"Encounter management is available to the Game Master only.",
     sceneError:"Open an Owlbear scene to prepare and manage encounters.",
     instanceSheet:"INDIVIDUAL SHEET · ENCOUNTER", instanceHelp:"State belonging only to this creature in this encounter.",
-    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", current:"Current", maximum:"Maximum",
+    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", phaseLabel:"Current phase", current:"Current", maximum:"Maximum",
     on:"On", off:"Off", saveState:"Save state", saved:"Creature state saved.",
     stateError:"Could not save this instance state.", close:"Close sheet",
     missingInstance:"This instance no longer exists in this encounter. Reopen the manager to refresh the data.",
@@ -598,7 +598,7 @@ export async function renderEncounterInstancePage(
     const editable = await OBR.player.getRole() === "GM";
     const creature = entry.template;
     const activePhase = (creature.phases || []).find(function (phase) { return phase.id === instance.phaseId; }) || (creature.phases || [])[0];
-    const phaseMarkup = (creature.phases || []).length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr(language, "status") + '<select id="enc-phase">' + (creature.phases || []).map(function (phase) { return '<option value="' + escapeHtml(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + escapeHtml(phase.name) + '</option>'; }).join("") + '</select></label>' + (activePhase?.description ? '<p class="phase-description">' + escapeHtml(activePhase.description) + '</p>' : "") + '</section>' : "";
+    const phaseMarkup = (creature.phases || []).length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr(language, "phaseLabel") + (editable ? '<select id="enc-phase">' + (creature.phases || []).map(function (phase) { return '<option value="' + escapeHtml(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + escapeHtml(phase.name) + '</option>'; }).join("") + '</select>' : '<strong>' + escapeHtml(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + escapeHtml(activePhase.description) + '</p>' : "") + '</section>' : "";
     let resourceMarkup = "";
     if (!creature.resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
     creature.resources.forEach(function (resource) {
