@@ -164,7 +164,7 @@ function normalizeCreature(value: unknown): Creature | null {
   }).filter(function (v) { return Boolean(v.name); }) : [];
   const abilities: Ability[] = Array.isArray(row.abilities) ? row.abilities.map(function (v) {
     const x = (v || {}) as Record<string, unknown>;
-    const mode = x.mode === "manual" || x.mode === "resource" ? x.mode : "info";
+    const mode: Ability["mode"] = x.mode === "manual" || x.mode === "resource" ? x.mode : "info";
     return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description), mode, resourceId:text(x.resourceId), cost:num(x.cost) };
   }).filter(function (v) { return Boolean(v.name); }) : [];
   return {
