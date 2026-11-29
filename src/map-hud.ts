@@ -28,6 +28,7 @@ type SceneItemLike = {
 };
 type HudValue = { creature: Creature; resource: Resource; current: number; maximum: number; element: ElementTheme };
 type LocalHudMeta = { tokenId?: string; version?: number; signature?: string };
+type AttachmentBehaviorValue = "VISIBLE" | "SCALE" | "ROTATION" | "POSITION" | "DELETE" | "LOCKED" | "COPY";
 type Loose = Record<string, any>;
 
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
@@ -261,8 +262,8 @@ function signature(value: HudValue, mode: "full" | "status", lang: "pt" | "es" |
     settings.deleteWithToken ? 1 : 0
   ].join("|");
 }
-function disabledAttachmentBehaviors(settings: HudSettings): string[] {
-  const disabled = ["SCALE", "ROTATION", "COPY"];
+function disabledAttachmentBehaviors(settings: HudSettings): AttachmentBehaviorValue[] {
+  const disabled: AttachmentBehaviorValue[] = ["SCALE", "ROTATION", "COPY"];
   if (!settings.followMovement) disabled.push("POSITION");
   if (!settings.followVisibility) disabled.push("VISIBLE");
   if (!settings.deleteWithToken) disabled.push("DELETE");
