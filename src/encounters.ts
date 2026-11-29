@@ -214,14 +214,15 @@ export async function renderEncounterManager(
 ): Promise<void> {
   const app = document.querySelector<HTMLDivElement>("#app");
   if (!app) return;
+  const host: HTMLDivElement = app;
   if (!OBR.isReady || !(await OBR.scene.isReady())) {
-    app.innerHTML = '<main class="encounter-shell"><button id="enc-back" class="button button-quiet">' + tr(language, "back") + '</button><div class="encounter-empty"><h2>' + tr(language, "sceneError") + '</h2></div></main>';
+    host.innerHTML = '<main class="encounter-shell"><button id="enc-back" class="button button-quiet">' + tr(language, "back") + '</button><div class="encounter-empty"><h2>' + tr(language, "sceneError") + '</h2></div></main>';
     document.querySelector("#enc-back")?.addEventListener("click", onBack);
     return;
   }
   const editable = await OBR.player.getRole() === "GM";
   if (!editable) {
-    app.innerHTML = '<main class="encounter-shell"><button id="enc-back" class="button button-quiet" type="button">' + tr(language, "back") + '</button><div class="encounter-empty"><h2>' + tr(language, "gmOnly") + '</h2></div></main>';
+    host.innerHTML = '<main class="encounter-shell"><button id="enc-back" class="button button-quiet" type="button">' + tr(language, "back") + '</button><div class="encounter-empty"><h2>' + tr(language, "gmOnly") + '</h2></div></main>';
     document.querySelector("#enc-back")?.addEventListener("click", onBack);
     return;
   }
@@ -290,7 +291,7 @@ export async function renderEncounterManager(
         (isActive ? '' : '<p class="encounter-model-note">' + tr(language, "librarySnapshot") + '</p>') + '</div>';
     }
 
-    app.innerHTML = '<main class="encounter-shell"><header class="encounter-masthead"><div><button class="button button-quiet enc-back" id="enc-back" type="button">' + tr(language, "back") + '</button><p class="section-overline">MONSTER CODEX / ' + tr(language, "nav").toUpperCase() + '</p><h1>' + tr(language, "title") + '</h1><p>' + tr(language, "intro") + '</p></div><button class="button button-primary" id="enc-new" type="button">＋ ' + tr(language, "new") + '</button></header>' +
+    host.innerHTML = '<main class="encounter-shell"><header class="encounter-masthead"><div><button class="button button-quiet enc-back" id="enc-back" type="button">' + tr(language, "back") + '</button><p class="section-overline">MONSTER CODEX / ' + tr(language, "nav").toUpperCase() + '</p><h1>' + tr(language, "title") + '</h1><p>' + tr(language, "intro") + '</p></div><button class="button button-primary" id="enc-new" type="button">＋ ' + tr(language, "new") + '</button></header>' +
       (notice ? '<p class="encounter-notice">' + escapeHtml(notice) + '</p>' : '') +
       '<div class="encounter-layout"><aside class="encounter-sidebar"><div class="encounter-sidebar-heading"><span>' + tr(language, "nav").toUpperCase() + '</span><strong>' + data.encounters.length + '</strong></div>' + list + '</aside><section class="encounter-main">' + detail + '</section></div>' +
       '<dialog class="codex-dialog encounter-dialog" id="enc-create-dialog"><form id="enc-create-form"><div class="dialog-head"><div><p class="section-overline">MONSTER CODEX</p><h2>' + tr(language, "create") + '</h2></div><button class="dialog-close" type="button" id="enc-create-close">×</button></div><div class="editor-scroll"><label class="field-label">' + tr(language, "name") + '<input id="enc-name" maxlength="70" required placeholder="' + tr(language, "nameHint") + '"/></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" id="enc-create-cancel">' + tr(language, "cancel") + '</button><button class="button button-primary" type="submit">' + tr(language, "create") + '</button></div></form></dialog>' +
