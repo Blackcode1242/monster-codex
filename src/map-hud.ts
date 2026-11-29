@@ -83,7 +83,6 @@ export async function saveMapHealthHudSettings(settings: HudSettings): Promise<v
   await OBR.room.setMetadata({ [SETTINGS_KEY]: normalizeSettings(settings) });
 }
 function localMeta(item: SceneItemLike): Record<string, unknown> { return asObject(item.metadata[LOCAL_HUD_KEY]); }
-function localSlotOf(item: SceneItemLike): string { return String(localMeta(item).slot || ""); }
 function stateLabel(value: HudValue, lang: "pt" | "es" | "en"): string {
   const percentage = value.maximum > 0 ? value.current / value.maximum : value.current > 0 ? 1 : 0;
   const state = value.current <= 0 || percentage <= 0.25 ? "critical" : percentage <= 0.55 ? "wounded" : "healthy";
@@ -140,7 +139,7 @@ function resolveHud(token: SceneItemLike, sceneData: SceneData): HudValue | null
 }
 
 function hudMeta(item: SceneItemLike): Record<string, unknown> { return asObject(item.metadata[HUD_KEY]); }
-function slotOf(item: SceneItemLike): string { return String(hudMeta(item).slot || ""); }
+function slotOf(item: SceneItemLike): string { return String(localMeta(item).slot || ""); }
 function toneOf(percent: number): Tone { return percent <= 0.25 ? "low" : percent <= 0.55 ? "mid" : "high"; }
 
 /** Owlbear anchors some items at their top-left corner and others at their centre. Probe once instead of guessing. */
@@ -301,11 +300,8 @@ async function updateHudItems(token: SceneItemLike, bounds: Bounds, children: Sc
   const bySlot = new Map<string, SceneItemLike>();
   children.forEach((item) => bySlot.set(slotOf(item), item));
   const requiredSlots = mode === "full" ? SLOTS : ["plate", "gemL", "gemR", "pillBg", "name", "pill"];
-  const complete = requiredSlots.every((slot) => bySlot.has(slot)) && children.every((item) => localMeta(item).v === HUD_VERSION);
+  const complete = children.length === requiredSlots.length && requiredSlots.every((slot) => bySlot.has(slot)) && children.every((item) => localMeta(item).v === HUD_VERSION);
   const plate = bySlot.get("plate");
-  const rect = await anchorFor("RECTANGLE");
-  const plateW = g.barW + g.gem * 1.95, plateH = g.barH + 8;
-  const desired = positionFor(rect, g.barCenter, plateW, plateH);
   const stale = !complete || !plate || localMeta(plate).sig !== stateSignature(g, value, mode, settings);
   if (!stale) return;
   // Rebuilding is cheap and avoids half-updated bars: geometry never depends on old item state.
