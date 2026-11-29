@@ -1,5 +1,4 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { syncMapHealthHud } from "./map-hud";
 import { barMarkup as bar, symbolFor } from "./ui";
 
 type Language = "pt" | "es" | "en";
@@ -150,7 +149,6 @@ async function mutateLinked(itemId: string, change: (draft: Draft, creature: Cre
       }
     });
   }
-  await syncMapHealthHud();
 }
 
 function elementalTheme(creature: Creature): "blood" | "death" | "knowledge" | "energy" {
