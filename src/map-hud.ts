@@ -19,6 +19,7 @@ type SceneItemLike = {
   id: string;
   layer: string;
   attachedTo?: string;
+  visible?: boolean;
   metadata: Record<string, unknown>;
   position: Point;
   width?: number;
@@ -191,11 +192,12 @@ function imageSvg(value: HudValue, mode: "full" | "status", lang: "pt" | "es" | 
   const theme = elementLabel(value.element, lang);
   const fontSize = Math.max(27, Math.min(43, 650 / Math.max(12, value.creature.name.length * 0.62)));
   const status = stateLabel(value.current, value.maximum, lang);
+  const resourceName = xml(value.resource.name);
   const bar = mode === "full"
     ? '<rect x="142" y="122" width="610" height="20" rx="10" fill="' + palette.track + '" stroke="' + palette.edge + '" stroke-opacity=".48" stroke-width="2"/>' +
       '<rect x="145" y="125" width="' + Math.max(0, 604 * percentage).toFixed(1) + '" height="14" rx="7" fill="' + palette.fill + '"/>' +
       '<path d="M150 127 H' + (150 + 594 * percentage).toFixed(1) + '" stroke="#ffffff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/>' +
-      '<text x="785" y="111" fill="' + palette.accent + '" font-family="' + palette.font + '" font-size="19" font-weight="700" letter-spacing="3" text-anchor="middle">PV</text>' +
+      '<text x="785" y="111" fill="' + palette.accent + '" font-family="' + palette.font + '" font-size="19" font-weight="700" letter-spacing="3" text-anchor="middle">' + resourceName + '</text>' +
       '<text x="875" y="105" fill="' + palette.ink + '" font-family="' + palette.font + '" font-size="39" font-weight="700" text-anchor="middle">' + value.current + '<tspan font-size="23" opacity=".7"> / ' + value.maximum + '</tspan></text>'
     : '<path d="M145 125 H742" stroke="' + palette.edge + '" stroke-opacity=".3" stroke-width="2" stroke-dasharray="5 9"/>' +
       '<text x="810" y="79" fill="' + palette.accent + '" font-family="' + palette.font + '" font-size="17" font-weight="700" letter-spacing="3" text-anchor="middle">' + (lang === "en" ? "CONDITION" : lang === "es" ? "ESTADO" : "ESTADO") + '</text>' +
@@ -272,6 +274,7 @@ async function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full"
     .disableHit(true)
     .disableAutoZIndex(true)
     .locked(true)
+    .visible(settings.followVisibility ? token.visible !== false : true)
     .metadata(metadataFor(token.id, sig))
     .build();
   (item as unknown as { disableAttachmentBehavior?: string[] }).disableAttachmentBehavior = disabledAttachmentBehaviors(settings);
@@ -291,7 +294,7 @@ async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, val
       if (settings.followMovement) item.position = geometry.center;
       item.attachedTo = token.id;
       item.layer = "ATTACHMENT";
-      item.visible = true;
+      item.visible = settings.followVisibility ? token.visible !== false : true;
       item.locked = true;
       item.disableHit = true;
       item.disableAutoZIndex = true;
