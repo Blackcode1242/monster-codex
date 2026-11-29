@@ -328,7 +328,8 @@ function renderCollections(): void {
     else if (v.kind === "number") valueInputs = '<input class="resource-single-value" type="number" data-resource="value" data-index="' + i + '" value="' + esc(v.value) + '" placeholder="' + tr("resourceNumeric") + '"/>';
     else if (v.kind === "text") valueInputs = '<input class="resource-single-value" type="text" data-resource="value" data-index="' + i + '" value="' + esc(v.value) + '" placeholder="' + tr("resourceText") + '"/>';
     else valueInputs = '<label class="toggle-editor"><input type="checkbox" data-resource="enabled" data-index="' + i + '" ' + (v.enabled ? "checked" : "") + '/><span>' + (v.enabled ? tr("on") : tr("off")) + '</span></label>';
-    return '<div class="resource-editor-row"><div class="resource-editor-head"><input data-resource="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("resourceHint") + '"/><label class="resource-kind-label"><span>' + tr("format") + '</span><select data-resource-kind data-index="' + i + '">' + kindOptions + '</select></label><button type="button" class="remove-row" data-remove-resource="' + i + '">×</button></div><div class="resource-editor-values">' + valueInputs + '</div></div>';
+    const healthChoice = v.kind === "bar" ? '<label class="resource-health-choice"><input type="checkbox" data-resource="isHealth" data-index="' + i + '" ' + (v.isHealth ? "checked" : "") + '/><span>' + tr("healthDisplay") + '</span></label>' : "";
+    return '<div class="resource-editor-row"><div class="resource-editor-head"><input data-resource="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("resourceHint") + '"/><label class="resource-kind-label"><span>' + tr("format") + '</span><select data-resource-kind data-index="' + i + '">' + kindOptions + '</select></label><button type="button" class="remove-row" data-remove-resource="' + i + '">×</button></div><div class="resource-editor-values">' + valueInputs + '</div>' + healthChoice + '</div>';
   }).join("") : '<p class="collection-empty">' + tr("noResourcesEditor") + '</p>';
 
   bh.innerHTML = draftAbilities.length ? draftAbilities.map(function (v, i) {
@@ -354,6 +355,7 @@ function renderCollections(): void {
       const field = input.dataset.resource;
       if (field === "name" || field === "value") r[field] = input.value;
       else if (field === "enabled") r.enabled = input.checked;
+      else if (field === "isHealth") { r.isHealth = input.checked; if (input.checked) draftResources.forEach(function (other) { if (other.id !== r.id) other.isHealth = false; }); renderCollections(); return; }
       else if (field === "current" || field === "maximum") r[field] = num(input.value);
       const label = input.closest(".toggle-editor")?.querySelector("span"); if (label) label.textContent = r.enabled ? tr("on") : tr("off");
     });
@@ -362,7 +364,7 @@ function renderCollections(): void {
     select.addEventListener("change", function () {
       const r = draftResources[Number(select.dataset.index)]; if (!r) return;
       const next = kind(select.value); if (next === "number" && !r.value) r.value = String(r.current);
-      r.kind = next; renderCollections();
+      r.kind = next; if (next !== "bar") r.isHealth = false; renderCollections();
     });
   });
   document.querySelectorAll<HTMLInputElement>("[data-ability='name']").forEach(function (input) {
@@ -380,7 +382,7 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-phase]").forEach(function (input) { input.addEventListener("input", function () { const phase = draftPhases[Number(input.dataset.index)]; if (!phase) return; if (input.dataset.phase === "name") phase.name = input.value; else phase.description = input.value; }); });
   document.querySelectorAll<HTMLButtonElement>("[data-remove-phase]").forEach(function (button) { button.addEventListener("click", function () { draftPhases.splice(Number(button.dataset.removePhase), 1); renderCollections(); }); });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
-  document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false }); renderCollections(); };
+  document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:!draftResources.some(function (resource) { return resource.isHealth; }) }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0 }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-phase")!.onclick = function () { draftPhases.push({ id:createId(), name:"", description:"" }); renderCollections(); };
 }
@@ -398,7 +400,8 @@ function saveEditor(): void {
     resources:draftResources.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), current:num(v.current), maximum:num(v.maximum) }); }),
     abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim(), cost:num(v.cost) }); }),
     phases:draftPhases.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim() }); }),
-    sheetPreset:(document.querySelector<HTMLSelectElement>("#sheet-preset")?.value || "codex") as SheetPreset,
+    imageUrl:draftImageUrl,
+    element:(document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme,
     createdAt:existing?.createdAt || Date.now()
   };
   creatures = existing ? creatures.map(function (c) { return c.id === id ? creature : c; }) : [creature].concat(creatures);
