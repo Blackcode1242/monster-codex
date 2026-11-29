@@ -1,4 +1,4 @@
-import OBR, { buildLabel, buildShape } from "@owlbear-rodeo/sdk";
+import OBR, { buildShape, buildText } from "@owlbear-rodeo/sdk";
 
 type Element = "blood" | "death" | "knowledge" | "energy";
 type Resource = { id: string; name: string; kind: string; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
@@ -20,7 +20,7 @@ type SceneItemLike = {
   text?: { plainText?: string };
 };
 type Loose = Record<string, any>;
-type Slot = "plate" | "track" | "fill" | "sheen" | "gemL" | "gemR" | "name" | "pill";
+type Slot = "plate" | "track" | "fill" | "sheen" | "gemL" | "gemR" | "name" | "pillBg" | "pill";
 type Tone = "high" | "mid" | "low";
 type Anchor = { dx: number; dy: number };
 type ShapeKind = "RECTANGLE" | "CIRCLE" | "TRIANGLE" | "HEXAGON";
@@ -29,9 +29,9 @@ const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const INSTANCE_KEY = EXTENSION_ID + "/instance";
 const ENCOUNTER_KEY = EXTENSION_ID + "/encounters";
 const HUD_KEY = EXTENSION_ID + "/map-hud";
-const HUD_VERSION = 2;
+const HUD_VERSION = 3;
 const HEALTH_NAME = /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i;
-const SLOTS: Slot[] = ["plate", "track", "fill", "sheen", "gemL", "gemR", "name", "pill"];
+const SLOTS: Slot[] = ["plate", "track", "fill", "sheen", "gemL", "gemR", "name", "pillBg", "pill"];
 
 /** Each element has its own plate, gem, fill colours (healthy → wounded → critical) and typeface. */
 const PALETTE: Record<Element, { plate: string; edge: string; track: string; fill: Record<Tone, string>; gem: string; gemShape: ShapeKind; text: string; pill: Record<Tone, string>; font: string; accent: string }> = {
@@ -89,17 +89,17 @@ function hudMeta(item: SceneItemLike): Record<string, unknown> { return asObject
 function slotOf(item: SceneItemLike): string { return String(hudMeta(item).slot || ""); }
 function toneOf(percent: number): Tone { return percent <= 0.25 ? "low" : percent <= 0.55 ? "mid" : "high"; }
 
-/** Owlbear anchors some shapes at their top-left corner and others at their centre. Probe once instead of guessing. */
-function anchorFor(kind: ShapeKind | "LABEL"): Promise<Anchor> {
+/** Owlbear anchors some items at their top-left corner and others at their centre. Probe once instead of guessing. */
+function anchorFor(kind: ShapeKind | "TEXT"): Promise<Anchor> {
   const cached = anchors[kind];
   if (cached) return cached;
-  const fallback: Anchor = kind === "RECTANGLE" || kind === "LABEL" ? { dx: 0.5, dy: 0.5 } : { dx: 0, dy: 0 };
+  const fallback: Anchor = kind === "RECTANGLE" || kind === "TEXT" ? { dx: 0.5, dy: 0.5 } : { dx: 0, dy: 0 };
   const probe = (async (): Promise<Anchor> => {
     try {
-      const item = kind === "LABEL"
-        ? buildLabel().plainText(" ").width(100).height(100).position({ x: 0, y: 0 }).layer("ATTACHMENT").disableHit(true).visible(false).build()
-        : buildShape().shapeType(kind).width(100).height(100).position({ x: 0, y: 0 }).layer("ATTACHMENT").disableHit(true).visible(false).build();
-      await OBR.scene.items.addItems([item]);
+      const item = kind === "TEXT"
+        ? makeText(" ", 100, 100, { x: 0, y: 0 }, { dx: 0, dy: 0 }, { size: 12, color: "#ffffff", bold: false, font: "Roboto" }, "probe", "", false)
+        : loosen(buildShape().shapeType(kind).width(100).height(100).position({ x: 0, y: 0 }).layer("ATTACHMENT").disableHit(true).visible(false).build());
+      await OBR.scene.items.addItems([item] as never);
       try {
         const box = await OBR.scene.items.getItemBounds([item.id]);
         const dx = (box.min.x + box.max.x) / 2 / 100;
@@ -118,7 +118,7 @@ function positionFor(anchor: Anchor, center: Point, width: number, height: numbe
 
 type Geometry = { barW: number; barH: number; center: Point; barCenter: Point; pillCenter: Point; pillW: number; pillH: number; gem: number; font: number };
 function geometryFor(bounds: Bounds): Geometry {
-  const barW = Math.max(64, Math.min(340, bounds.width * 0.9));
+  const barW = Math.max(64, Math.min(340, bounds.width * 0.76));
   const barH = Math.max(14, Math.min(30, barW * 0.125));
   const centerX = bounds.min.x + bounds.width / 2;
   const barCenterY = bounds.max.y + 10 + barH / 2 + 4;
@@ -135,22 +135,38 @@ function layoutSignature(g: Geometry, element: Element, name: string): string {
 }
 
 function loosen<T>(item: T): Loose { return item as unknown as Loose; }
-/** Optional styling that older SDK builds may not know. Only touches properties that already exist. */
-function styleText(item: Loose, font: string, color: string, outline: string, strokeWidth: number, size: number, bold: boolean): void {
-  const targets: Loose[] = [];
-  if (item.text && typeof item.text === "object" && item.text.style && typeof item.text.style === "object") targets.push(item.text.style);
-  if (item.style && typeof item.style === "object") targets.push(item.style);
-  for (const style of targets) {
-    if ("fontFamily" in style) style.fontFamily = font;
-    if ("fontSize" in style) style.fontSize = size;
-    if ("fontWeight" in style) style.fontWeight = bold ? 700 : 500;
-    if ("textAlign" in style) style.textAlign = "CENTER";
-    if ("textAlignVertical" in style) style.textAlignVertical = "MIDDLE";
-    if ("strokeColor" in style) style.strokeColor = outline;
-    if ("strokeWidth" in style) style.strokeWidth = strokeWidth;
-    if ("strokeOpacity" in style) style.strokeOpacity = 1;
+type TextLook = { size: number; color: string; bold: boolean; font: string; outline?: string; strokeWidth?: number };
+/** Text items live in map space, so they scale with the zoom exactly like the bar does (labels would not). */
+function makeText(content: string, w: number, h: number, center: Point, anchor: Anchor, look: TextLook, slot: string, tokenId: string, attach = true): Loose {
+  const b = buildText() as Loose;
+  const call = (name: string, ...args: unknown[]) => { if (typeof b[name] === "function") b[name](...args); };
+  call("textType", "PLAIN"); call("plainText", content); call("width", w); call("height", h);
+  call("position", positionFor(anchor, center, w, h)); call("layer", "ATTACHMENT"); call("disableHit", true);
+  if (attach) {
+    call("attachedTo", tokenId);
+    call("metadata", { [HUD_KEY]: { tokenId, slot, v: HUD_VERSION } });
+  } else call("visible", false);
+  const item = b.build() as Loose;
+  if (item.text && typeof item.text === "object") {
+    if ("width" in item.text) item.text.width = w;
+    if ("height" in item.text) item.text.height = h;
+    const style = item.text.style;
+    if (style && typeof style === "object") {
+      if ("fontFamily" in style) style.fontFamily = look.font;
+      if ("fontSize" in style) style.fontSize = look.size;
+      if ("fontWeight" in style) style.fontWeight = look.bold ? 700 : 500;
+      if ("textAlign" in style) style.textAlign = "CENTER";
+      if ("textAlignVertical" in style) style.textAlignVertical = "MIDDLE";
+      if ("padding" in style) style.padding = 0;
+      if ("lineHeight" in style) style.lineHeight = 1;
+      if ("fillColor" in style) style.fillColor = look.color;
+      if ("fillOpacity" in style) style.fillOpacity = 1;
+      if ("strokeColor" in style && look.outline) style.strokeColor = look.outline;
+      if ("strokeWidth" in style && look.outline) style.strokeWidth = look.strokeWidth ?? 2;
+      if ("strokeOpacity" in style && look.outline) style.strokeOpacity = 1;
+    }
   }
-  if (item.style && typeof item.style === "object" && "fillColor" in item.style) item.style.fillColor = color;
+  return item;
 }
 function detach(item: Loose): void {
   if (typeof item.disableAttachmentBehavior === "function") item.disableAttachmentBehavior(["ROTATION", "COPY"]);
@@ -160,12 +176,12 @@ async function createHudItems(token: SceneItemLike, value: HudValue, g: Geometry
   const palette = PALETTE[value.element];
   const percent = value.maximum > 0 ? Math.max(0, Math.min(1, value.current / value.maximum)) : 0;
   const tone = toneOf(percent);
-  const [rect, label, gemShape] = await Promise.all([anchorFor("RECTANGLE"), anchorFor("LABEL"), anchorFor(palette.gemShape)]);
-  const meta = (slot: Slot) => ({ [HUD_KEY]: { tokenId: token.id, slot, v: HUD_VERSION, sig: slot === "plate" ? layoutSignature(g, value.element, value.creature.name) : undefined, tone: slot === "fill" ? tone : undefined } });
+  const [rect, text, gemShape] = await Promise.all([anchorFor("RECTANGLE"), anchorFor("TEXT"), anchorFor(palette.gemShape)]);
+  const meta = (slot: Slot) => ({ [HUD_KEY]: { tokenId: token.id, slot, v: HUD_VERSION, sig: slot === "plate" ? stateSignature(g, value) : undefined } });
   const common = <T extends { attachedTo(id: string): T; layer(layer: "ATTACHMENT"): T; disableHit(hit: boolean): T; metadata(data: Record<string, unknown>): T }>(builder: T, slot: Slot): T =>
     builder.attachedTo(token.id).layer("ATTACHMENT").disableHit(true).metadata(meta(slot));
 
-  const plateW = g.barW + g.gem * 1.1, plateH = g.barH + 8;
+  const plateW = g.barW + g.gem * 1.95, plateH = g.barH + 8;
   const fillW = Math.max(0.1, g.barW * percent);
   const leftEdge = g.barCenter.x - g.barW / 2;
   const sheenH = g.barH * 0.4;
@@ -190,66 +206,40 @@ async function createHudItems(token: SceneItemLike, value: HudValue, g: Geometry
       .position(positionFor(gemShape, { x: g.barCenter.x + side * gemOffset, y: g.barCenter.y }, gemW, gemH))
       .fillColor(palette.gem).fillOpacity(1).strokeColor(palette.plate).strokeOpacity(1).strokeWidth(2), side < 0 ? "gemL" : "gemR").build()));
   }
-  const name = loosen(common(buildLabel().plainText(value.creature.name).width(g.barW).height(g.barH)
-    .position(positionFor(label, g.barCenter, g.barW, g.barH)).fontSize(g.font).fontWeight(700)
-    .fillColor(palette.text).fillOpacity(1).backgroundColor("#000000").backgroundOpacity(0).cornerRadius(0), "name").build());
-  styleText(name, palette.font, palette.text, "#000000", 2.5, g.font, true);
-  const pill = loosen(common(buildLabel().plainText(value.current + " / " + value.maximum).width(g.pillW).height(g.pillH)
-    .position(positionFor(label, g.pillCenter, g.pillW, g.pillH)).fontSize(Math.max(8, g.font * 0.86)).fontWeight(700)
-    .fillColor(palette.pill[tone]).fillOpacity(1).backgroundColor(palette.plate).backgroundOpacity(0.96).cornerRadius(g.pillH / 2), "pill").build());
-  styleText(pill, palette.font, palette.pill[tone], palette.plate, 0, Math.max(8, g.font * 0.86), true);
-  items.push(name, pill);
+  items.push(loosen(common(buildShape().shapeType("RECTANGLE").width(g.pillW).height(g.pillH)
+    .position(positionFor(rect, g.pillCenter, g.pillW, g.pillH))
+    .fillColor(palette.plate).fillOpacity(0.96).strokeColor(palette.edge).strokeOpacity(0.7).strokeWidth(1), "pillBg").build()));
+  // name: shrinks to fit the bar so long names never spill out
+  const name = value.creature.name;
+  const nameSize = Math.max(5, Math.min(g.font, (g.barW - g.gem * 0.6) / (Math.max(4, name.length) * 0.6)));
+  const nameItem = makeText(name, g.barW, g.barH, g.barCenter, text, { size: nameSize, color: palette.text, bold: true, font: palette.font, outline: "#000000", strokeWidth: 2.5 }, "name", token.id);
+  const pillSize = Math.max(6, Math.min(g.font * 0.9, g.pillH * 0.72));
+  const pillItem = makeText(value.current + " / " + value.maximum, g.pillW, g.pillH, g.pillCenter, text, { size: pillSize, color: palette.pill[tone], bold: true, font: palette.font }, "pill", token.id);
+  items.push(nameItem, pillItem);
   for (const item of items) detach(item);
   await OBR.scene.items.addItems(items as never);
 }
 
+function stateSignature(g: Geometry, value: HudValue): string {
+  return layoutSignature(g, value.element, value.creature.name) + "|" + value.current + "|" + value.maximum;
+}
+
 async function updateHudItems(token: SceneItemLike, bounds: Bounds, children: SceneItemLike[], value: HudValue): Promise<void> {
   const g = geometryFor(bounds);
-  const palette = PALETTE[value.element];
   const bySlot = new Map<string, SceneItemLike>();
   children.forEach((item) => bySlot.set(slotOf(item), item));
   const complete = SLOTS.every((slot) => bySlot.has(slot)) && children.every((item) => hudMeta(item).v === HUD_VERSION);
   const plate = bySlot.get("plate");
   const rect = await anchorFor("RECTANGLE");
-  const plateW = g.barW + g.gem * 1.1, plateH = g.barH + 8;
+  const plateW = g.barW + g.gem * 1.95, plateH = g.barH + 8;
   const desired = positionFor(rect, g.barCenter, plateW, plateH);
   const stale = !complete || !plate
-    || hudMeta(plate).sig !== layoutSignature(g, value.element, value.creature.name)
+    || hudMeta(plate).sig !== stateSignature(g, value)
     || Math.abs(plate.position.x - desired.x) > 1.5 || Math.abs(plate.position.y - desired.y) > 1.5;
-  if (stale) {
-    if (children.length) await OBR.scene.items.deleteItems(children.map((item) => item.id));
-    await createHudItems(token, value, g);
-    return;
-  }
-
-  const percent = value.maximum > 0 ? Math.max(0, Math.min(1, value.current / value.maximum)) : 0;
-  const tone = toneOf(percent);
-  const fillW = Math.max(0.1, g.barW * percent);
-  const leftEdge = g.barCenter.x - g.barW / 2;
-  const sheenH = g.barH * 0.4;
-  const nextPill = value.current + " / " + value.maximum;
-  const fill = bySlot.get("fill")!, pill = bySlot.get("pill")!;
-  const unchanged = Math.abs((fill.width || 0) - fillW) < 0.05 && hudMeta(fill).tone === tone && String(asObject(pill.text).plainText || "") === nextPill;
-  if (unchanged) return;
-  const fillPos = positionFor(rect, { x: leftEdge + fillW / 2, y: g.barCenter.y }, fillW, g.barH);
-  const sheenPos = positionFor(rect, { x: leftEdge + fillW / 2, y: g.barCenter.y - g.barH / 2 + sheenH / 2 }, fillW, sheenH);
-  const targets = [fill, bySlot.get("sheen")!, pill];
-  await OBR.scene.items.updateItems(targets as never, (drafts) => {
-    for (const draft of drafts) {
-      const item = loosen(draft);
-      const slot = slotOf(item as unknown as SceneItemLike);
-      if (slot === "fill") {
-        item.width = fillW; item.position = fillPos;
-        if (item.style) item.style.fillColor = palette.fill[tone];
-        item.metadata[HUD_KEY] = Object.assign({}, item.metadata[HUD_KEY], { tone });
-      } else if (slot === "sheen") {
-        item.width = fillW; item.position = sheenPos;
-      } else if (slot === "pill") {
-        if (item.text) item.text.plainText = nextPill;
-        styleText(item, palette.font, palette.pill[tone], palette.plate, 0, Math.max(8, g.font * 0.86), true);
-      }
-    }
-  });
+  if (!stale) return;
+  // Rebuilding is cheap and avoids half-updated bars: geometry never depends on old item state.
+  if (children.length) await OBR.scene.items.deleteItems(children.map((item) => item.id));
+  await createHudItems(token, value, g);
 }
 
 async function syncOnce(): Promise<void> {
