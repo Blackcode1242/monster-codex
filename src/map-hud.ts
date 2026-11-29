@@ -346,9 +346,10 @@ async function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full"
     .disableAutoZIndex(true)
     .locked(true)
     .visible(settings.followVisibility ? token.visible !== false : true)
-    .disableAttachmentBehavior(disabledAttachmentBehaviors(settings))
     .metadata(metadataFor(token.id, sig))
     .build();
+  // Attachment behavior is an Item property, not an ImageBuilder method.
+  (item as unknown as { disableAttachmentBehavior: AttachmentBehaviorValue[] }).disableAttachmentBehavior = disabledAttachmentBehaviors(settings);
   await OBR.scene.local.addItems([item]);
 }
 async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): Promise<void> {
