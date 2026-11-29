@@ -225,7 +225,7 @@ function bindMain(): void {
     if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); }
   });
   document.querySelector("#show-encounters")?.addEventListener("click", function () { void renderEncounterManager(creatures, lang, function () { render(); }); });
-  document.querySelector("#show-combat")?.addEventListener("click", function () { void renderCombatPanel(lang, function () { render(); }); });
+  document.querySelector("#show-combat")?.addEventListener("click", function () { void renderCombatPanel(lang, function () { void renderEncounterManager(creatures, lang, function () { render(); }); }); });
   document.querySelector<HTMLInputElement>("#search")?.addEventListener("input", function (event) {
     searchTerm = (event.target as HTMLInputElement).value;
     const pos = searchTerm.length; render();
