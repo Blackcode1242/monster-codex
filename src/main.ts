@@ -3,21 +3,21 @@ import "./style.css";
 import "./theme.css";
 import { renderEncounterManager, renderEncounterInstancePage } from "./encounters";
 import { renderMapTokenPopover, removeLegacyCombatPanel } from "./map-views";
-import { barMarkup, symbolFor } from "./ui";
+import { barMarkup, clockMarkup, symbolFor } from "./ui";
 import { setupMapHealthHud, getMapHealthHudSettings, saveMapHealthHudSettings } from "./map-hud";
 
 type Language = "pt" | "es" | "en";
-type ResourceKind = "bar" | "number" | "text" | "toggle";
+type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock";
 type Attribute = { id: string; label: string; value: string };
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth: boolean };
 type Ability = { id: string; name: string; description: string; mode: "info" | "manual" | "resource"; resourceId: string; cost: number };
-type Phase = { id: string; name: string; description: string };
+type Phase = { id: string; name: string; description: string; attributes?: Attribute[]; resources?: Resource[]; abilities?: Ability[] };
 type ElementTheme = "blood" | "death" | "knowledge" | "energy";
 type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; phases: Phase[]; createdAt: number };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.6.10";
+const VERSION = "0.7.0";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -40,7 +40,7 @@ const copy: Record<Language, Record<string, string>> = {
     value:"Valor", resourceHint:"Nome do recurso (ex.: PV)", abilityHint:"Nome da habilidade", abilityDesc:"Como funciona?",
     noAttributes:"Nenhum atributo adicionado.", noResourcesEditor:"Nenhum recurso adicionado.", noAbilities:"Nenhuma habilidade adicionada.",
     save:"Salvar registro", cancel:"Cancelar", format:"Formato", bar:"Barra · atual / máximo", number:"Número", text:"Texto",
-    toggle:"Alternador · ligado / desligado", current:"Atual", maximum:"Máximo", on:"Ligado", off:"Desligado",
+    toggle:"Alternador · ligado / desligado", list:"Lista · itens em linhas", clock:"Relógio · segmentos", current:"Atual", maximum:"Máximo", on:"Ligado", off:"Desligado",
     model:"FICHA-MODELO · BIBLIOTECA", link:"Vincular ao token selecionado", close:"Fechar", modelNote:"Modelo da biblioteca · alterações aqui não representam o estado de um token em jogo.",
     context:"Acessar ficha", selectOne:"Selecione exatamente um token de personagem no mapa antes de vincular a criatura.",
     notCharacter:"O item selecionado não está na camada de personagens. Selecione um token de personagem.",
@@ -56,7 +56,7 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"Remover o registro de {name}? Esta ação não pode ser desfeita.", readSheet:"A ficha individual salva as alterações somente neste token.",
     combat:"Combate", sheetAppearance:"Aparência da ficha", presetCodex:"Códice", presetField:"Caderno de campo", presetMinimal:"Minimalista",
     abilityMode:"Execução da habilidade", abilityInfo:"Informativa / passiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Custo",
-    phases:"Fases e transformações", phaseHelp:"Fases controladas manualmente pelo Mestre. Nenhuma mudança automática será aplicada.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", currentPhase:"Fase atual", element:"Elemento", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", portrait:"Retrato da criatura", chooseImage:"Escolher imagem", removeImage:"Remover imagem", imageHelp:"Escolha uma imagem disponível nos assets do Owlbear.", editorIdentity:"Identidade", editorBuild:"Estrutura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Exibir como vida no mapa", quickControls:"Controles rápidos",
+    phases:"Fases e transformações", phaseHelp:"Configure o que muda quando o Mestre ativa cada fase. Os itens adicionais aparecem apenas enquanto ela estiver ativa.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", phaseContents:"Conteúdo adicional desta fase", phaseAddAttribute:"Adicionar atributo", phaseAddResource:"Adicionar recurso", phaseAddAbility:"Adicionar habilidade", phaseEmpty:"Nenhum item adicional.", activatePhase:"Ativar fase", currentPhase:"Fase atual", element:"Elemento", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", portrait:"Retrato da criatura", chooseImage:"Escolher imagem", removeImage:"Remover imagem", imageHelp:"Escolha uma imagem disponível nos assets do Owlbear.", editorIdentity:"Identidade", editorBuild:"Estrutura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Exibir como vida no mapa", quickControls:"Controles rápidos",
     duplicate:"Duplicar ficha", duplicateSuffix:" (cópia)", editorDuplicate:"Criar cópia da criatura", editorTemplate:"Nova criatura · modelo",
     templatesButton:"Modelos prontos", templatesTitle:"Modelos por elemento", templatesHelp:"Escolha um elemento para iniciar uma ficha-base. Os campos são editáveis e não impõem regras de um sistema específico.",
     templateCardHelp:"Tema visual do elemento e barra de PV pronta para configurar.", templateName:"Nova criatura de {element}", healthResourceName:"PV"
@@ -76,7 +76,7 @@ const copy: Record<Language, Record<string, string>> = {
     value:"Valor", resourceHint:"Nombre del recurso (ej.: PV)", abilityHint:"Nombre de la habilidad", abilityDesc:"¿Cómo funciona?",
     noAttributes:"No se han añadido atributos.", noResourcesEditor:"No se han añadido recursos.", noAbilities:"No se han añadido habilidades.",
     save:"Guardar registro", cancel:"Cancelar", format:"Formato", bar:"Barra · actual / máximo", number:"Número", text:"Texto",
-    toggle:"Interruptor · activado / desactivado", current:"Actual", maximum:"Máximo", on:"Activado", off:"Desactivado",
+    toggle:"Interruptor · activado / desactivado", list:"Lista · elementos por líneas", clock:"Reloj · segmentos", current:"Actual", maximum:"Máximo", on:"Activado", off:"Desactivado",
     model:"FICHA-MODELO · BIBLIOTECA", link:"Vincular al token seleccionado", close:"Cerrar", modelNote:"Modelo de la biblioteca · los cambios aquí no representan el estado de un token en juego.",
     context:"Abrir ficha", selectOne:"Selecciona exactamente un token de personaje en el mapa antes de vincular la criatura.",
     notCharacter:"El elemento seleccionado no está en la capa de personajes. Selecciona un token de personaje.",
@@ -92,7 +92,7 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"¿Eliminar el registro de {name}? Esta acción no se puede deshacer.", readSheet:"La ficha individual guarda los cambios solamente en este token.",
     combat:"Combate", sheetAppearance:"Apariencia de la ficha", presetCodex:"Códice", presetField:"Cuaderno de campo", presetMinimal:"Minimalista",
     abilityMode:"Ejecución de la habilidad", abilityInfo:"Informativa / pasiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Coste",
-    phases:"Fases y transformaciones", phaseHelp:"Fases controladas manualmente por el Director. No se aplicarán cambios automáticos.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", currentPhase:"Fase actual", element:"Elemento", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", portrait:"Retrato de la criatura", chooseImage:"Elegir imagen", removeImage:"Quitar imagen", imageHelp:"Elige una imagen disponible en los assets de Owlbear.", editorIdentity:"Identidad", editorBuild:"Estructura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Mostrar como vida en el mapa", quickControls:"Controles rápidos",
+    phases:"Fases y transformaciones", phaseHelp:"Configura qué cambia cuando el Director activa cada fase. Los elementos adicionales solo aparecen mientras está activa.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", phaseContents:"Contenido adicional de esta fase", phaseAddAttribute:"Añadir atributo", phaseAddResource:"Añadir recurso", phaseAddAbility:"Añadir habilidad", phaseEmpty:"No hay elementos adicionales.", activatePhase:"Activar fase", currentPhase:"Fase actual", element:"Elemento", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", portrait:"Retrato de la criatura", chooseImage:"Elegir imagen", removeImage:"Quitar imagen", imageHelp:"Elige una imagen disponible en los assets de Owlbear.", editorIdentity:"Identidad", editorBuild:"Estructura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Mostrar como vida en el mapa", quickControls:"Controles rápidos",
     duplicate:"Duplicar ficha", duplicateSuffix:" (copia)", editorDuplicate:"Crear copia de la criatura", editorTemplate:"Nueva criatura · modelo",
     templatesButton:"Modelos listos", templatesTitle:"Modelos por elemento", templatesHelp:"Elige un elemento para iniciar una ficha base. Los campos son editables y no imponen reglas de un sistema específico.",
     templateCardHelp:"Tema visual del elemento y barra de PV lista para configurar.", templateName:"Nueva criatura de {element}", healthResourceName:"PV"
@@ -112,7 +112,7 @@ const copy: Record<Language, Record<string, string>> = {
     value:"Value", resourceHint:"Resource name (e.g. HP)", abilityHint:"Ability name", abilityDesc:"How does it work?",
     noAttributes:"No attributes added.", noResourcesEditor:"No resources added.", noAbilities:"No abilities added.",
     save:"Save record", cancel:"Cancel", format:"Format", bar:"Bar · current / maximum", number:"Number", text:"Text",
-    toggle:"Toggle · on / off", current:"Current", maximum:"Maximum", on:"On", off:"Off",
+    toggle:"Toggle · on / off", list:"List · one item per line", clock:"Clock · segments", current:"Current", maximum:"Maximum", on:"On", off:"Off",
     model:"TEMPLATE SHEET · LIBRARY", link:"Link to selected token", close:"Close", modelNote:"Library template · changes here do not represent a token's in-game state.",
     context:"Access sheet", selectOne:"Select exactly one character token on the map before linking this creature.",
     notCharacter:"The selected item is not on the character layer. Select a character token.",
@@ -128,7 +128,7 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"Remove the {name} record? This action cannot be undone.", readSheet:"The individual sheet saves changes only to this token.",
     combat:"Combat", sheetAppearance:"Sheet appearance", presetCodex:"Codex", presetField:"Field journal", presetMinimal:"Minimal",
     abilityMode:"Ability execution", abilityInfo:"Informational / passive", abilityManual:"Record manual use", abilityResource:"Spend a resource", abilityResourceSelect:"Resource used", abilityCost:"Cost",
-    phases:"Phases and transformations", phaseHelp:"Phases are controlled manually by the Game Master. No automatic transitions will be applied.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", currentPhase:"Current phase", element:"Element", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", portrait:"Creature portrait", chooseImage:"Choose image", removeImage:"Remove image", imageHelp:"Choose an image already available in Owlbear assets.", editorIdentity:"Identity", editorBuild:"Structure", editorAbilities:"Abilities", editorPhases:"Phases", healthDisplay:"Display as map health", quickControls:"Quick controls",
+    phases:"Phases and transformations", phaseHelp:"Configure what changes when the Game Master activates each phase. Added items appear only while that phase is active.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", phaseContents:"Additional content for this phase", phaseAddAttribute:"Add attribute", phaseAddResource:"Add resource", phaseAddAbility:"Add ability", phaseEmpty:"No additional items.", activatePhase:"Activate phase", currentPhase:"Current phase", element:"Element", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", portrait:"Creature portrait", chooseImage:"Choose image", removeImage:"Remove image", imageHelp:"Choose an image already available in Owlbear assets.", editorIdentity:"Identity", editorBuild:"Structure", editorAbilities:"Abilities", editorPhases:"Phases", healthDisplay:"Display as map health", quickControls:"Quick controls",
     duplicate:"Duplicate sheet", duplicateSuffix:" (copy)", editorDuplicate:"Create creature copy", editorTemplate:"New creature · template",
     templatesButton:"Ready templates", templatesTitle:"Templates by element", templatesHelp:"Choose an element to start a base sheet. Fields are editable and do not impose any specific game system rules.",
     templateCardHelp:"Element visual theme and a health bar ready to configure.", templateName:"New {element} creature", healthResourceName:"HP"
@@ -179,38 +179,38 @@ const hudWords: Record<Language, Record<string, string>> = {
   pt: {
     nav:"HUD", title:"Configuração do HUD", intro:"Defina como as informações de vida das criaturas aparecem para você e para os jogadores.",
     visibility:"Visibilidade para jogadores", gmOnly:"Só mestre", gmOnlyHelp:"Somente o Mestre visualiza o HUD. Os jogadores não veem indicadores de vida.",
-    statusOnly:"Só estado", statusOnlyHelp:"O Mestre vê os valores completos. Os jogadores veem apenas Ileso, Ferido ou Crítico, sem números ou barra proporcional.",
+    statusOnly:"Só estado", statusOnlyHelp:"O Mestre vê os valores completos. Os jogadores veem Saudável, Ferida, Crítica ou Sem vida, sem números ou barra proporcional.",
     followMovement:"Acompanhar movimento", followMovementHelp:"O HUD acompanha o token quando ele é movimentado.",
     followVisibility:"Acompanhar visibilidade", followVisibilityHelp:"O HUD respeita quando o token é ocultado ou exibido.",
     deleteWithToken:"Remover junto com o token", deleteWithTokenHelp:"O HUD é removido quando o token correspondente é excluído.",
     duplicate:"Prevenção de duplicação", duplicateHelp:"Ativa automaticamente. O Monster Codex mantém somente um HUD por token.",
     save:"Salvar configurações", cancel:"Cancelar", saved:"Configurações do HUD salvas para esta sala.",
     saveError:"Não foi possível salvar as configurações do HUD.", roomRequired:"Abra o Monster Codex dentro de uma sala do Owlbear para configurar o HUD.",
-    readOnly:"Somente o Mestre pode alterar estas configurações."
+    readOnly:"Somente o Mestre pode alterar estas configurações.", style:"Estilo da barra", elemental:"Elemental", minimal:"Minimalista", custom:"Personalizado", customColors:"Cores por estado", healthy:"Saudável", wounded:"Ferida", critical:"Crítica", zero:"Sem vida"
   },
   es: {
     nav:"HUD", title:"Configuración del HUD", intro:"Define cómo se muestra la información de vida de las criaturas para ti y para los jugadores.",
     visibility:"Visibilidad para jugadores", gmOnly:"Solo director", gmOnlyHelp:"Solo el Director ve el HUD. Los jugadores no ven indicadores de vida.",
-    statusOnly:"Solo estado", statusOnlyHelp:"El Director ve los valores completos. Los jugadores solo ven Ileso, Herido o Crítico, sin números ni barra proporcional.",
+    statusOnly:"Solo estado", statusOnlyHelp:"El Director ve los valores completos. Los jugadores solo ven Saludable, Herida, Crítica o Sin vida, sin números ni barra proporcional.",
     followMovement:"Seguir movimiento", followMovementHelp:"El HUD acompaña al token cuando se mueve.",
     followVisibility:"Seguir visibilidad", followVisibilityHelp:"El HUD respeta cuando el token se oculta o se muestra.",
     deleteWithToken:"Eliminar junto con el token", deleteWithTokenHelp:"El HUD se elimina cuando se borra el token correspondiente.",
     duplicate:"Prevenir duplicados", duplicateHelp:"Siempre activo. Monster Codex mantiene un solo HUD por token.",
     save:"Guardar configuración", cancel:"Cancelar", saved:"Configuración del HUD guardada para esta sala.",
     saveError:"No se pudo guardar la configuración del HUD.", roomRequired:"Abre Monster Codex dentro de una sala de Owlbear para configurar el HUD.",
-    readOnly:"Solo el Director puede cambiar esta configuración."
+    readOnly:"Solo el Director puede cambiar esta configuración.", style:"Estilo de la barra", elemental:"Elemental", minimal:"Minimalista", custom:"Personalizado", customColors:"Colores por estado", healthy:"Saludable", wounded:"Herida", critical:"Crítica", zero:"Sin vida"
   },
   en: {
     nav:"HUD", title:"HUD settings", intro:"Choose how creature health information appears to you and your players.",
     visibility:"Player visibility", gmOnly:"GM only", gmOnlyHelp:"Only the Game Master sees the HUD. Players see no health indicators.",
-    statusOnly:"Status only", statusOnlyHelp:"The GM sees full values. Players see only Unharmed, Wounded or Critical, without numbers or a proportional bar.",
+    statusOnly:"Status only", statusOnlyHelp:"The GM sees full values. Players see Healthy, Wounded, Critical or Zero HP, without numbers or a proportional bar.",
     followMovement:"Follow movement", followMovementHelp:"The HUD follows the token when it moves.",
     followVisibility:"Follow visibility", followVisibilityHelp:"The HUD follows the token when it is hidden or shown.",
     deleteWithToken:"Remove with token", deleteWithTokenHelp:"The HUD is removed when its associated token is deleted.",
     duplicate:"Prevent duplicates", duplicateHelp:"Always active. Monster Codex keeps only one HUD per token.",
     save:"Save settings", cancel:"Cancel", saved:"HUD settings saved for this room.",
     saveError:"Could not save HUD settings.", roomRequired:"Open Monster Codex inside an Owlbear room to configure the HUD.",
-    readOnly:"Only the Game Master can change these settings."
+    readOnly:"Only the Game Master can change these settings.", style:"Bar style", elemental:"Elemental", minimal:"Minimal", custom:"Custom", customColors:"Status colors", healthy:"Healthy", wounded:"Wounded", critical:"Critical", zero:"Zero HP"
   }
 };
 function htr(key: string): string { return hudWords[lang][key] || hudWords.pt[key] || key; }
@@ -225,7 +225,7 @@ function esc(value: string): string {
 }
 function num(value: unknown): number { const n = Number(value); return Number.isFinite(n) ? Math.max(0, n) : 0; }
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
-function kind(value: unknown): ResourceKind { return value === "number" || value === "text" || value === "toggle" ? value : "bar"; }
+function kind(value: unknown): ResourceKind { return value === "number" || value === "text" || value === "toggle" || value === "list" || value === "clock" ? value : "bar"; }
 function elementTheme(value: unknown, legacy?: unknown): ElementTheme {
   if (value === "blood" || value === "death" || value === "knowledge" || value === "energy") return value;
   if (legacy === "field") return "blood";
@@ -239,40 +239,52 @@ function portraitMarkup(c: Pick<Creature, "name" | "imageUrl" | "element">, clas
     : '<div class="' + className + ' element-portrait element-' + c.element + '">' + elementSymbol(c.element) + '</div>';
 }
 
+function normalizeAttribute(value: unknown): Attribute {
+  const row = (value || {}) as Record<string, unknown>;
+  return { id:text(row.id) || createId(), label:text(row.label), value:text(row.value) };
+}
+function normalizeResource(value: unknown): Resource {
+  const row = (value || {}) as Record<string, unknown>;
+  const resourceKind = kind(row.kind);
+  const current = num(row.current);
+  return {
+    id:text(row.id) || createId(), name:text(row.name), kind:resourceKind, current,
+    maximum:num(row.maximum),
+    value:typeof row.value === "string" ? row.value : (resourceKind === "number" ? String(current) : ""),
+    enabled:typeof row.enabled === "boolean" ? row.enabled : false,
+    isHealth:typeof row.isHealth === "boolean" ? row.isHealth : false
+  };
+}
+function normalizeAbility(value: unknown): Ability {
+  const row = (value || {}) as Record<string, unknown>;
+  const mode: Ability["mode"] = row.mode === "manual" || row.mode === "resource" ? row.mode : "info";
+  return { id:text(row.id) || createId(), name:text(row.name), description:text(row.description), mode, resourceId:text(row.resourceId), cost:num(row.cost) };
+}
+function normalizePhase(value: unknown): Phase {
+  const row = (value || {}) as Record<string, unknown>;
+  return {
+    id:text(row.id) || createId(), name:text(row.name), description:text(row.description),
+    attributes:Array.isArray(row.attributes) ? row.attributes.map(normalizeAttribute).filter(function (item) { return Boolean(item.label || item.value); }) : [],
+    resources:Array.isArray(row.resources) ? row.resources.map(normalizeResource).filter(function (item) { return Boolean(item.name); }) : [],
+    abilities:Array.isArray(row.abilities) ? row.abilities.map(normalizeAbility).filter(function (item) { return Boolean(item.name); }) : []
+  };
+}
 function normalizeCreature(value: unknown): Creature | null {
   if (typeof value !== "object" || value === null) return null;
   const row = value as Record<string, unknown>;
-  const attributes: Attribute[] = Array.isArray(row.attributes) ? row.attributes.map(function (v) {
-    const x = (v || {}) as Record<string, unknown>;
-    return { id:text(x.id) || createId(), label:text(x.label), value:text(x.value) };
-  }).filter(function (v) { return Boolean(v.label || v.value); }) : [];
-  const resources: Resource[] = Array.isArray(row.resources) ? row.resources.map(function (v) {
-    const x = (v || {}) as Record<string, unknown>;
-    const resourceKind = kind(x.kind);
-    const current = num(x.current);
-    return {
-      id:text(x.id) || createId(), name:text(x.name), kind:resourceKind, current,
-      maximum:num(x.maximum),
-      value:text(x.value) || (resourceKind === "number" && x.value === undefined ? String(current) : ""),
-      enabled:typeof x.enabled === "boolean" ? x.enabled : false,
-      isHealth:typeof x.isHealth === "boolean" ? x.isHealth : false
-    };
-  }).filter(function (v) { return Boolean(v.name); }) : [];
+  const attributes: Attribute[] = Array.isArray(row.attributes) ? row.attributes.map(normalizeAttribute).filter(function (item) { return Boolean(item.label || item.value); }) : [];
+  const resources: Resource[] = Array.isArray(row.resources) ? row.resources.map(normalizeResource).filter(function (item) { return Boolean(item.name); }) : [];
   if (!resources.some(function (resource) { return resource.isHealth; })) {
     const health = resources.find(function (resource) {
       return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim());
     }) || resources.find(function (resource) { return resource.kind === "bar"; });
     if (health) health.isHealth = true;
   }
-  const abilities: Ability[] = Array.isArray(row.abilities) ? row.abilities.map(function (v) {
-    const x = (v || {}) as Record<string, unknown>;
-    const mode: Ability["mode"] = x.mode === "manual" || x.mode === "resource" ? x.mode : "info";
-    return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description), mode, resourceId:text(x.resourceId), cost:num(x.cost) };
-  }).filter(function (v) { return Boolean(v.name); }) : [];
+  const abilities: Ability[] = Array.isArray(row.abilities) ? row.abilities.map(normalizeAbility).filter(function (item) { return Boolean(item.name); }) : [];
   return {
     id:text(row.id) || createId(), name:text(row.name), system:text(row.system), category:text(row.category),
     description:text(row.description), imageUrl:text(row.imageUrl), element:elementTheme(row.element, row.sheetPreset), attributes, resources, abilities,
-    phases:Array.isArray(row.phases) ? row.phases.map(function (v) { const x = (v || {}) as Record<string, unknown>; return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description) }; }).filter(function (v) { return Boolean(v.name); }) : [],
+    phases:Array.isArray(row.phases) ? row.phases.map(normalizePhase).filter(function (item) { return Boolean(item.name); }) : [],
     createdAt:typeof row.createdAt === "number" ? row.createdAt : Date.now()
   };
 }
@@ -322,7 +334,7 @@ function render(): void {
   '<section class="editor-panel" data-editor-panel="phases"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("phases") + '</h3><p>' + tr("phaseHelp") + '</p></div><button type="button" class="add-row" id="add-phase">＋ ' + tr("addPhase") + '</button></div><div id="phases-editor" class="collection-editor"></div></section></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
   '<dialog id="templates-dialog" class="codex-dialog templates-dialog"><div class="dialog-head templates-dialog-head"><div><h2>' + tr("templatesTitle") + '</h2><p class="dialog-subtitle">' + tr("templatesHelp") + '</p></div><button type="button" class="dialog-close" id="templates-close">×</button></div><div class="element-template-grid">' + (["blood", "death", "knowledge", "energy"] as ElementTheme[]).map(function (element) { return '<button type="button" class="element-template-card element-' + element + '" data-template-element="' + element + '"><span class="element-template-mark">' + elementSymbol(element) + '</span><span class="element-template-copy"><strong>' + tr(element) + '</strong><small>' + tr("templateCardHelp") + '</small></span><span class="element-template-arrow">→</span></button>'; }).join("") + '</div><div class="dialog-actions"><button type="button" class="button button-quiet" id="templates-cancel">' + tr("cancel") + '</button></div></dialog>' +
   '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-quiet" id="sheet-duplicate">' + tr("duplicate") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>' +
-  '<dialog id="hud-settings-dialog" class="codex-dialog hud-settings-dialog"><form method="dialog"><div class="dialog-head"><div><h2>' + htr("title") + '</h2><p class="dialog-subtitle">' + htr("intro") + '</p></div><button type="button" class="dialog-close" id="hud-settings-close">×</button></div><div class="hud-settings-body"><label class="hud-setting-field"><span>' + htr("visibility") + '</span><select id="hud-visibility"><option value="gm-only">' + htr("gmOnly") + '</option><option value="status">' + htr("statusOnly") + '</option></select></label><p class="hud-setting-help" id="hud-visibility-help">' + htr("gmOnlyHelp") + '</p><label class="hud-setting-switch"><span><strong>' + htr("followMovement") + '</strong><small>' + htr("followMovementHelp") + '</small></span><input type="checkbox" id="hud-follow-movement"/></label><label class="hud-setting-switch"><span><strong>' + htr("followVisibility") + '</strong><small>' + htr("followVisibilityHelp") + '</small></span><input type="checkbox" id="hud-follow-visibility"/></label><label class="hud-setting-switch"><span><strong>' + htr("deleteWithToken") + '</strong><small>' + htr("deleteWithTokenHelp") + '</small></span><input type="checkbox" id="hud-delete-with-token"/></label><div class="hud-setting-fixed"><strong>' + htr("duplicate") + '</strong><small>' + htr("duplicateHelp") + '</small><span>✓</span></div><p class="hud-settings-readonly" id="hud-settings-readonly" hidden>' + htr("readOnly") + '</p></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="hud-settings-cancel">' + htr("cancel") + '</button><button type="button" class="button button-primary" id="hud-settings-save">' + htr("save") + '</button></div></form></dialog>';
+  '<dialog id="hud-settings-dialog" class="codex-dialog hud-settings-dialog"><form method="dialog"><div class="dialog-head"><div><h2>' + htr("title") + '</h2><p class="dialog-subtitle">' + htr("intro") + '</p></div><button type="button" class="dialog-close" id="hud-settings-close">×</button></div><div class="hud-settings-body"><label class="hud-setting-field"><span>' + htr("style") + '</span><select id="hud-style"><option value="elemental">' + htr("elemental") + '</option><option value="minimal">' + htr("minimal") + '</option><option value="custom">' + htr("custom") + '</option></select></label><div class="hud-custom-colors" id="hud-custom-colors"><strong>' + htr("customColors") + '</strong><div class="hud-color-grid"><label>' + htr("healthy") + '<input type="color" id="hud-color-healthy"/></label><label>' + htr("wounded") + '<input type="color" id="hud-color-wounded"/></label><label>' + htr("critical") + '<input type="color" id="hud-color-critical"/></label><label>' + htr("zero") + '<input type="color" id="hud-color-zero"/></label></div></div><label class="hud-setting-field"><span>' + htr("visibility") + '</span><select id="hud-visibility"><option value="gm-only">' + htr("gmOnly") + '</option><option value="status">' + htr("statusOnly") + '</option></select></label><p class="hud-setting-help" id="hud-visibility-help">' + htr("gmOnlyHelp") + '</p><label class="hud-setting-switch"><span><strong>' + htr("followMovement") + '</strong><small>' + htr("followMovementHelp") + '</small></span><input type="checkbox" id="hud-follow-movement"/></label><label class="hud-setting-switch"><span><strong>' + htr("followVisibility") + '</strong><small>' + htr("followVisibilityHelp") + '</small></span><input type="checkbox" id="hud-follow-visibility"/></label><label class="hud-setting-switch"><span><strong>' + htr("deleteWithToken") + '</strong><small>' + htr("deleteWithTokenHelp") + '</small></span><input type="checkbox" id="hud-delete-with-token"/></label><div class="hud-setting-fixed"><strong>' + htr("duplicate") + '</strong><small>' + htr("duplicateHelp") + '</small><span>✓</span></div><p class="hud-settings-readonly" id="hud-settings-readonly" hidden>' + htr("readOnly") + '</p></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="hud-settings-cancel">' + htr("cancel") + '</button><button type="button" class="button button-primary" id="hud-settings-save">' + htr("save") + '</button></div></form></dialog>';
 
   bindMain();
 }
@@ -337,7 +349,10 @@ async function openHudSettings(): Promise<void> {
   const remove = document.querySelector<HTMLInputElement>("#hud-delete-with-token");
   const saveButton = document.querySelector<HTMLButtonElement>("#hud-settings-save");
   const readonly = document.querySelector<HTMLElement>("#hud-settings-readonly");
-  if (!dialog || !visibility || !movement || !visibilityFollow || !remove || !saveButton) return;
+  const style = document.querySelector<HTMLSelectElement>("#hud-style");
+  const customColors = document.querySelector<HTMLElement>("#hud-custom-colors");
+  const colorInputs = (["healthy","wounded","critical","zero"] as const).map(function (tone) { return document.querySelector<HTMLInputElement>("#hud-color-" + tone); });
+  if (!dialog || !visibility || !movement || !visibilityFollow || !remove || !saveButton || !style || colorInputs.some(function (input) { return !input; })) return;
   try {
     const [settings, role] = await Promise.all([getMapHealthHudSettings(), OBR.player.getRole()]);
     const editable = role === "GM";
@@ -345,7 +360,10 @@ async function openHudSettings(): Promise<void> {
     movement.checked = settings.followMovement;
     visibilityFollow.checked = settings.followVisibility;
     remove.checked = settings.deleteWithToken;
-    [visibility, movement, visibilityFollow, remove].forEach(function (input) { input.disabled = !editable; });
+    style.value = settings.style;
+    (["healthy","wounded","critical","zero"] as const).forEach(function (tone, index) { colorInputs[index]!.value = settings.colors[tone]; });
+    if (customColors) customColors.hidden = settings.style !== "custom";
+    [visibility, movement, visibilityFollow, remove, style].concat(colorInputs as HTMLInputElement[]).forEach(function (input) { input.disabled = !editable; });
     saveButton.hidden = !editable;
     if (readonly) readonly.hidden = editable;
     const help = document.querySelector<HTMLElement>("#hud-visibility-help");
@@ -366,6 +384,7 @@ function bindMain(): void {
   document.querySelector("#show-hud-settings")?.addEventListener("click", function () { void openHudSettings(); });
   document.querySelector("#hud-settings-close")?.addEventListener("click", function () { document.querySelector<HTMLDialogElement>("#hud-settings-dialog")?.close(); });
   document.querySelector("#hud-settings-cancel")?.addEventListener("click", function () { document.querySelector<HTMLDialogElement>("#hud-settings-dialog")?.close(); });
+  document.querySelector<HTMLSelectElement>("#hud-style")?.addEventListener("change", function (event) { const host = document.querySelector<HTMLElement>("#hud-custom-colors"); if (host) host.hidden = (event.target as HTMLSelectElement).value !== "custom"; });
   document.querySelector<HTMLSelectElement>("#hud-visibility")?.addEventListener("change", function (event) {
     const selected = (event.target as HTMLSelectElement).value;
     const help = document.querySelector<HTMLElement>("#hud-visibility-help");
@@ -376,8 +395,10 @@ function bindMain(): void {
     const followMovement = document.querySelector<HTMLInputElement>("#hud-follow-movement")?.checked;
     const followVisibility = document.querySelector<HTMLInputElement>("#hud-follow-visibility")?.checked;
     const deleteWithToken = document.querySelector<HTMLInputElement>("#hud-delete-with-token")?.checked;
+    const style = document.querySelector<HTMLSelectElement>("#hud-style")?.value;
+    const colors = { healthy:document.querySelector<HTMLInputElement>("#hud-color-healthy")?.value || "#55b982", wounded:document.querySelector<HTMLInputElement>("#hud-color-wounded")?.value || "#d5a34b", critical:document.querySelector<HTMLInputElement>("#hud-color-critical")?.value || "#de665c", zero:document.querySelector<HTMLInputElement>("#hud-color-zero")?.value || "#9a8d9d" };
     try {
-      await saveMapHealthHudSettings({ visibility:visibility === "status" ? "status" : "gm-only", followMovement:!!followMovement, followVisibility:!!followVisibility, deleteWithToken:!!deleteWithToken });
+      await saveMapHealthHudSettings({ visibility:visibility === "status" ? "status" : "gm-only", followMovement:!!followMovement, followVisibility:!!followVisibility, deleteWithToken:!!deleteWithToken, style:style === "minimal" || style === "custom" ? style : "elemental", colors });
       document.querySelector<HTMLDialogElement>("#hud-settings-dialog")?.close();
       alert(htr("saved"));
     } catch (error) {
@@ -511,7 +532,7 @@ function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" 
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
   draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0 }, v); }) : [];
-  draftPhases = creature ? (creature.phases || []).map(function (v) { return Object.assign({}, v); }) : [];
+  draftPhases = creature ? (creature.phases || []).map(function (v) { return { id:v.id, name:v.name, description:v.description, attributes:(v.attributes || []).map(function (a) { return Object.assign({}, a); }), resources:(v.resources || []).map(function (r) { return Object.assign({}, r); }), abilities:(v.abilities || []).map(function (a) { return Object.assign({}, a); }) }; }) : [];
   renderCollections();
   renderPortraitPreview();
   document.querySelectorAll("[data-editor-tab]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorTab === "identity"); });
@@ -542,18 +563,19 @@ function renderCollections(): void {
   }).join("") : '<p class="collection-empty">' + tr("noAttributes") + '</p>';
 
   rh.innerHTML = draftResources.length ? draftResources.map(function (v, i) {
-    let kindOptions = '<option value="bar" ' + (v.kind === "bar" ? "selected" : "") + '>' + tr("bar") + '</option><option value="number" ' + (v.kind === "number" ? "selected" : "") + '>' + tr("number") + '</option><option value="text" ' + (v.kind === "text" ? "selected" : "") + '>' + tr("text") + '</option><option value="toggle" ' + (v.kind === "toggle" ? "selected" : "") + '>' + tr("toggle") + '</option>';
+    let kindOptions = '<option value="bar" ' + (v.kind === "bar" ? "selected" : "") + '>' + tr("bar") + '</option><option value="number" ' + (v.kind === "number" ? "selected" : "") + '>' + tr("number") + '</option><option value="text" ' + (v.kind === "text" ? "selected" : "") + '>' + tr("text") + '</option><option value="toggle" ' + (v.kind === "toggle" ? "selected" : "") + '>' + tr("toggle") + '</option><option value="list" ' + (v.kind === "list" ? "selected" : "") + '>' + tr("list") + '</option><option value="clock" ' + (v.kind === "clock" ? "selected" : "") + '>' + tr("clock") + '</option>';
     let valueInputs = "";
-    if (v.kind === "bar") valueInputs = '<label class="number-field"><span>' + tr("current") + '</span><input type="number" min="0" data-resource="current" data-index="' + i + '" value="' + v.current + '"/></label><label class="number-field"><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource="maximum" data-index="' + i + '" value="' + v.maximum + '"/></label>';
+    if (v.kind === "bar" || v.kind === "clock") valueInputs = '<label class="number-field"><span>' + tr("current") + '</span><input type="number" min="0" data-resource="current" data-index="' + i + '" value="' + v.current + '"/></label><label class="number-field"><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource="maximum" data-index="' + i + '" value="' + v.maximum + '"/></label>';
     else if (v.kind === "number") valueInputs = '<input class="resource-single-value" type="number" data-resource="value" data-index="' + i + '" value="' + esc(v.value) + '" placeholder="' + tr("resourceNumeric") + '"/>';
     else if (v.kind === "text") valueInputs = '<input class="resource-single-value" type="text" data-resource="value" data-index="' + i + '" value="' + esc(v.value) + '" placeholder="' + tr("resourceText") + '"/>';
+    else if (v.kind === "list") valueInputs = '<textarea class="resource-list-editor" rows="3" data-resource="value" data-index="' + i + '" placeholder="' + tr("list") + '">' + esc(v.value) + '</textarea>';
     else valueInputs = '<label class="toggle-editor"><input type="checkbox" data-resource="enabled" data-index="' + i + '" ' + (v.enabled ? "checked" : "") + '/><span>' + (v.enabled ? tr("on") : tr("off")) + '</span></label>';
     const healthChoice = v.kind === "bar" ? '<label class="resource-health-choice"><input type="checkbox" data-resource="isHealth" data-index="' + i + '" ' + (v.isHealth ? "checked" : "") + '/><span>' + tr("healthDisplay") + '</span></label>' : "";
     return '<div class="resource-editor-row"><div class="resource-editor-head"><input data-resource="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("resourceHint") + '"/><label class="resource-kind-label"><span>' + tr("format") + '</span><select data-resource-kind data-index="' + i + '">' + kindOptions + '</select></label><button type="button" class="remove-row" data-remove-resource="' + i + '">×</button></div><div class="resource-editor-values">' + valueInputs + '</div>' + healthChoice + '</div>';
   }).join("") : '<p class="collection-empty">' + tr("noResourcesEditor") + '</p>';
 
   bh.innerHTML = draftAbilities.length ? draftAbilities.map(function (v, i) {
-    const resourceOptions = draftResources.filter(function (r) { return r.kind === "bar" || r.kind === "number"; }).map(function (r) {
+    const resourceOptions = draftResources.filter(function (r) { return r.kind === "bar" || r.kind === "number" || r.kind === "clock"; }).map(function (r) {
       return '<option value="' + esc(r.id) + '" ' + (v.resourceId === r.id ? "selected" : "") + '>' + esc(r.name) + '</option>';
     }).join("");
     const modeOptions = '<option value="info" ' + (v.mode === "info" ? "selected" : "") + '>' + tr("abilityInfo") + '</option><option value="manual" ' + (v.mode === "manual" ? "selected" : "") + '>' + tr("abilityManual") + '</option><option value="resource" ' + (v.mode === "resource" ? "selected" : "") + '>' + tr("abilityResource") + '</option>';
@@ -563,19 +585,40 @@ function renderCollections(): void {
 
   const phaseHost = document.querySelector<HTMLDivElement>("#phases-editor");
   if (phaseHost) phaseHost.innerHTML = draftPhases.length ? draftPhases.map(function (v, i) {
-    return '<div class="phase-editor-row"><input data-phase="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("phaseName") + '"/><textarea data-phase="description" data-index="' + i + '" rows="2" placeholder="' + tr("phaseDescription") + '">' + esc(v.description) + '</textarea><button type="button" class="remove-row" data-remove-phase="' + i + '">×</button></div>';
+    const attrs = v.attributes || [], resources = v.resources || [], abilities = v.abilities || [];
+    const attrRows = attrs.map(function (a, j) {
+      return '<div class="collection-row attribute-row"><input data-phase-attr="label" data-phase-index="' + i + '" data-index="' + j + '" value="' + esc(a.label) + '" placeholder="' + tr("attrHint") + '"/><input data-phase-attr="value" data-phase-index="' + i + '" data-index="' + j + '" value="' + esc(a.value) + '" placeholder="' + tr("value") + '"/><button type="button" class="remove-row" data-remove-phase-attr="' + i + '" data-index="' + j + '">×</button></div>';
+    }).join("");
+    const resourceRows = resources.map(function (r, j) {
+      const options = (["bar","number","text","toggle","list","clock"] as ResourceKind[]).map(function (k) { return '<option value="' + k + '" ' + (r.kind === k ? "selected" : "") + '>' + tr(k) + '</option>'; }).join("");
+      let fields = "";
+      if (r.kind === "bar" || r.kind === "clock") fields = '<label class="number-field"><span>' + tr("current") + '</span><input type="number" min="0" data-phase-resource="current" data-phase-index="' + i + '" data-index="' + j + '" value="' + r.current + '"/></label><label class="number-field"><span>' + tr("maximum") + '</span><input type="number" min="0" data-phase-resource="maximum" data-phase-index="' + i + '" data-index="' + j + '" value="' + r.maximum + '"/></label>';
+      else if (r.kind === "number" || r.kind === "text") fields = '<input class="resource-single-value" type="' + (r.kind === "number" ? "number" : "text") + '" data-phase-resource="value" data-phase-index="' + i + '" data-index="' + j + '" value="' + esc(r.value) + '"/>';
+      else if (r.kind === "list") fields = '<textarea class="resource-list-editor" rows="2" data-phase-resource="value" data-phase-index="' + i + '" data-index="' + j + '">' + esc(r.value) + '</textarea>';
+      else fields = '<label class="toggle-editor"><input type="checkbox" data-phase-resource="enabled" data-phase-index="' + i + '" data-index="' + j + '" ' + (r.enabled ? "checked" : "") + '/><span>' + (r.enabled ? tr("on") : tr("off")) + '</span></label>';
+      return '<div class="resource-editor-row phase-extra-row"><div class="resource-editor-head"><input data-phase-resource="name" data-phase-index="' + i + '" data-index="' + j + '" value="' + esc(r.name) + '" placeholder="' + tr("resourceHint") + '"/><label class="resource-kind-label"><span>' + tr("format") + '</span><select data-phase-resource-kind data-phase-index="' + i + '" data-index="' + j + '">' + options + '</select></label><button type="button" class="remove-row" data-remove-phase-resource="' + i + '" data-index="' + j + '">×</button></div><div class="resource-editor-values">' + fields + (r.kind === "bar" ? '<label class="toggle-editor"><input type="checkbox" data-phase-resource="isHealth" data-phase-index="' + i + '" data-index="' + j + '" ' + (r.isHealth ? "checked" : "") + '/><span>' + tr("healthDisplay") + '</span></label>' : "") + '</div></div>';
+    }).join("");
+    const allResources = draftResources.concat(resources);
+    const abilityRows = abilities.map(function (a, j) {
+      const options = allResources.filter(function (r) { return r.kind === "bar" || r.kind === "number" || r.kind === "clock"; }).map(function (r) {
+        return '<option value="' + esc(r.id) + '" ' + (a.resourceId === r.id ? "selected" : "") + '>' + esc(r.name || tr("resourceHint")) + '</option>';
+      }).join("");
+      const modes = '<option value="info" ' + (a.mode === "info" ? "selected" : "") + '>' + tr("abilityInfo") + '</option><option value="manual" ' + (a.mode === "manual" ? "selected" : "") + '>' + tr("abilityManual") + '</option><option value="resource" ' + (a.mode === "resource" ? "selected" : "") + '>' + tr("abilityResource") + '</option>';
+      return '<div class="ability-editor-row phase-extra-row"><div class="ability-editor-top"><input data-phase-ability="name" data-phase-index="' + i + '" data-index="' + j + '" value="' + esc(a.name) + '" placeholder="' + tr("abilityHint") + '"/><button type="button" class="remove-row" data-remove-phase-ability="' + i + '" data-index="' + j + '">×</button></div><textarea data-phase-ability="description" data-phase-index="' + i + '" data-index="' + j + '" rows="2" placeholder="' + tr("abilityDesc") + '">' + esc(a.description) + '</textarea><label class="ability-mode-label">' + tr("abilityMode") + '<select data-phase-ability-mode data-phase-index="' + i + '" data-index="' + j + '">' + modes + '</select></label>' + (a.mode === "resource" ? '<div class="ability-execution-fields"><label>' + tr("abilityResourceSelect") + '<select data-phase-ability-resource data-phase-index="' + i + '" data-index="' + j + '">' + options + '</select></label><label>' + tr("abilityCost") + '<input type="number" min="0" data-phase-ability-cost data-phase-index="' + i + '" data-index="' + j + '" value="' + num(a.cost) + '"/></label></div>' : "") + '</div>';
+    }).join("");
+    return '<article class="phase-editor-card"><div class="phase-editor-row"><input data-phase="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("phaseName") + '"/><textarea data-phase="description" data-index="' + i + '" rows="2" placeholder="' + tr("phaseDescription") + '">' + esc(v.description) + '</textarea><button type="button" class="remove-row" data-remove-phase="' + i + '">×</button></div><details class="phase-content-editor"><summary>' + tr("phaseContents") + ' · ' + (attrs.length + resources.length + abilities.length) + '</summary><section><h4>' + tr("attributes") + '</h4>' + (attrRows || '<p class="collection-empty">' + tr("phaseEmpty") + '</p>') + '<button type="button" class="add-row" data-add-phase-attribute="' + i + '">＋ ' + tr("phaseAddAttribute") + '</button></section><section><h4>' + tr("resources") + '</h4>' + (resourceRows || '<p class="collection-empty">' + tr("phaseEmpty") + '</p>') + '<button type="button" class="add-row" data-add-phase-resource="' + i + '">＋ ' + tr("phaseAddResource") + '</button></section><section><h4>' + tr("abilities") + '</h4>' + (abilityRows || '<p class="collection-empty">' + tr("phaseEmpty") + '</p>') + '<button type="button" class="add-row" data-add-phase-ability="' + i + '">＋ ' + tr("phaseAddAbility") + '</button></section></details></article>';
   }).join("") : '<p class="collection-empty">' + tr("noPhases") + '</p>';
 
   document.querySelectorAll<HTMLInputElement>("[data-attr]").forEach(function (input) {
     input.addEventListener("input", function () { const a = draftAttributes[Number(input.dataset.index)]; if (a) a[input.dataset.attr as "label" | "value"] = input.value; });
   });
-  document.querySelectorAll<HTMLInputElement>("[data-resource]").forEach(function (input) {
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-resource]").forEach(function (input) {
     input.addEventListener("input", function () {
       const r = draftResources[Number(input.dataset.index)]; if (!r) return;
       const field = input.dataset.resource;
       if (field === "name" || field === "value") r[field] = input.value;
-      else if (field === "enabled") r.enabled = input.checked;
-      else if (field === "isHealth") { r.isHealth = input.checked; if (input.checked) draftResources.forEach(function (other) { if (other.id !== r.id) other.isHealth = false; }); renderCollections(); return; }
+      else if (field === "enabled") r.enabled = (input as HTMLInputElement).checked;
+      else if (field === "isHealth") { r.isHealth = (input as HTMLInputElement).checked; if ((input as HTMLInputElement).checked) draftResources.forEach(function (other) { if (other.id !== r.id) other.isHealth = false; }); renderCollections(); return; }
       else if (field === "current" || field === "maximum") r[field] = num(input.value);
       const label = input.closest(".toggle-editor")?.querySelector("span"); if (label) label.textContent = r.enabled ? tr("on") : tr("off");
     });
@@ -600,6 +643,19 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLSelectElement>("[data-ability-resource]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.resourceId = select.value; }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.cost = num(input.value); }); });
   document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-phase]").forEach(function (input) { input.addEventListener("input", function () { const phase = draftPhases[Number(input.dataset.index)]; if (!phase) return; if (input.dataset.phase === "name") phase.name = input.value; else phase.description = input.value; }); });
+  document.querySelectorAll<HTMLInputElement>("[data-phase-attr]").forEach(function (input) { input.addEventListener("input", function () { const attribute = draftPhases[Number(input.dataset.phaseIndex)]?.attributes?.[Number(input.dataset.index)]; if (attribute) attribute[input.dataset.phaseAttr as "label" | "value"] = input.value; }); });
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-phase-resource]").forEach(function (input) { input.addEventListener("input", function () { const resource = draftPhases[Number(input.dataset.phaseIndex)]?.resources?.[Number(input.dataset.index)]; if (!resource) return; const field = input.dataset.phaseResource; if (field === "name" || field === "value") resource[field] = input.value; else if (field === "current" || field === "maximum") resource[field] = num(input.value); else if (field === "enabled") resource.enabled = (input as HTMLInputElement).checked; else if (field === "isHealth") resource.isHealth = (input as HTMLInputElement).checked; }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-phase-resource-kind]").forEach(function (select) { select.addEventListener("change", function () { const resource = draftPhases[Number(select.dataset.phaseIndex)]?.resources?.[Number(select.dataset.index)]; if (resource) { resource.kind = kind(select.value); if (resource.kind !== "bar") resource.isHealth = false; renderCollections(); } }); });
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-phase-ability]").forEach(function (input) { input.addEventListener("input", function () { const ability = draftPhases[Number(input.dataset.phaseIndex)]?.abilities?.[Number(input.dataset.index)]; if (ability) { if (input.dataset.phaseAbility === "name") ability.name = input.value; else ability.description = input.value; } }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-phase-ability-mode]").forEach(function (select) { select.addEventListener("change", function () { const ability = draftPhases[Number(select.dataset.phaseIndex)]?.abilities?.[Number(select.dataset.index)]; if (ability) { ability.mode = select.value as Ability["mode"]; renderCollections(); } }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-phase-ability-resource]").forEach(function (select) { select.addEventListener("change", function () { const ability = draftPhases[Number(select.dataset.phaseIndex)]?.abilities?.[Number(select.dataset.index)]; if (ability) ability.resourceId = select.value; }); });
+  document.querySelectorAll<HTMLInputElement>("[data-phase-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const ability = draftPhases[Number(input.dataset.phaseIndex)]?.abilities?.[Number(input.dataset.index)]; if (ability) ability.cost = num(input.value); }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-remove-phase-attr]").forEach(function (button) { button.addEventListener("click", function () { draftPhases[Number(button.dataset.removePhaseAttr)]?.attributes?.splice(Number(button.dataset.index), 1); renderCollections(); }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-remove-phase-resource]").forEach(function (button) { button.addEventListener("click", function () { const phase = draftPhases[Number(button.dataset.removePhaseResource)]; const removed = phase?.resources?.splice(Number(button.dataset.index), 1)[0]; if (removed) (phase?.abilities || []).forEach(function (ability) { if (ability.resourceId === removed.id) ability.resourceId = ""; }); renderCollections(); }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-remove-phase-ability]").forEach(function (button) { button.addEventListener("click", function () { draftPhases[Number(button.dataset.removePhaseAbility)]?.abilities?.splice(Number(button.dataset.index), 1); renderCollections(); }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-add-phase-attribute]").forEach(function (button) { button.addEventListener("click", function () { const phase = draftPhases[Number(button.dataset.addPhaseAttribute)]; if (phase) { (phase.attributes || (phase.attributes = [])).push({ id:createId(), label:"", value:"" }); renderCollections(); } }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-add-phase-resource]").forEach(function (button) { button.addEventListener("click", function () { const phase = draftPhases[Number(button.dataset.addPhaseResource)]; if (phase) { (phase.resources || (phase.resources = [])).push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:false }); renderCollections(); } }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-add-phase-ability]").forEach(function (button) { button.addEventListener("click", function () { const phase = draftPhases[Number(button.dataset.addPhaseAbility)]; if (phase) { (phase.abilities || (phase.abilities = [])).push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0 }); renderCollections(); } }); });
   document.querySelectorAll<HTMLButtonElement>("[data-remove-phase]").forEach(function (button) { button.addEventListener("click", function () { draftPhases.splice(Number(button.dataset.removePhase), 1); renderCollections(); }); });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:!draftResources.some(function (resource) { return resource.isHealth; }) }); renderCollections(); };
@@ -619,7 +675,14 @@ function saveEditor(): void {
     attributes:draftAttributes.filter(function (v) { return v.label.trim(); }).map(function (v) { return Object.assign({}, v, { label:v.label.trim(), value:v.value.trim() }); }),
     resources:draftResources.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), current:num(v.current), maximum:num(v.maximum) }); }),
     abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim(), cost:num(v.cost) }); }),
-    phases:draftPhases.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim() }); }),
+    phases:draftPhases.filter(function (v) { return v.name.trim(); }).map(function (v) {
+      return {
+        id:v.id, name:v.name.trim(), description:v.description.trim(),
+        attributes:(v.attributes || []).filter(function (a) { return a.label.trim() || a.value.trim(); }).map(function (a) { return Object.assign({}, a, { label:a.label.trim(), value:a.value.trim() }); }),
+        resources:(v.resources || []).filter(function (r) { return r.name.trim(); }).map(function (r) { return Object.assign({}, r, { name:r.name.trim(), current:num(r.current), maximum:num(r.maximum) }); }),
+        abilities:(v.abilities || []).filter(function (a) { return a.name.trim(); }).map(function (a) { return Object.assign({}, a, { name:a.name.trim(), description:a.description.trim(), cost:num(a.cost) }); })
+      };
+    }),
     imageUrl:draftImageUrl,
     element:(document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme,
     createdAt:existing?.createdAt || Date.now()
@@ -632,29 +695,33 @@ function stateFor(linked: LinkedInstance, r: Resource): ResourceState {
   return linked.resourceState[r.id] || { current:r.current, maximum:r.maximum, value:r.value, enabled:r.enabled };
 }
 function showResource(r: Resource, state: ResourceState): string {
-  if (r.kind === "bar") return state.current + " / " + state.maximum;
+  if (r.kind === "bar" || r.kind === "clock") return state.current + " / " + state.maximum;
   if (r.kind === "number") return state.value || "—";
   if (r.kind === "toggle") return state.enabled ? tr("on") : tr("off");
   return state.value || "—";
 }
+function resourcesForPhase(c: Creature, phase?: Phase): Resource[] { return c.resources.concat(phase?.resources || []); }
+function attributesForPhase(c: Creature, phase?: Phase): Attribute[] { return c.attributes.concat(phase?.attributes || []); }
+function abilitiesForPhase(c: Creature, phase?: Phase): Ability[] { return c.abilities.concat(phase?.abilities || []); }
 
 function duplicateCreature(source: Creature): void {
   const resourceIds = new Map<string, string>();
-  const resources = source.resources.map(function (resource) {
-    const nextId = createId();
-    resourceIds.set(resource.id, nextId);
-    return Object.assign({}, resource, { id:nextId });
-  });
+  source.resources.forEach(function (resource) { resourceIds.set(resource.id, createId()); });
+  (source.phases || []).forEach(function (phase) { (phase.resources || []).forEach(function (resource) { resourceIds.set(resource.id, createId()); }); });
+  const cloneResource = function (resource: Resource): Resource { return Object.assign({}, resource, { id:resourceIds.get(resource.id) || createId() }); };
   const duplicate: Creature = {
-    ...source,
-    id:createId(),
-    name:source.name + tr("duplicateSuffix"),
+    ...source, id:createId(), name:source.name + tr("duplicateSuffix"),
     attributes:source.attributes.map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
-    resources,
-    abilities:source.abilities.map(function (ability) {
-      return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "" });
+    resources:source.resources.map(cloneResource),
+    abilities:source.abilities.map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "" }); }),
+    phases:(source.phases || []).map(function (phase) {
+      return {
+        id:createId(), name:phase.name, description:phase.description,
+        attributes:(phase.attributes || []).map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
+        resources:(phase.resources || []).map(cloneResource),
+        abilities:(phase.abilities || []).map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "" }); })
+      };
     }),
-    phases:(source.phases || []).map(function (phase) { return Object.assign({}, phase, { id:createId() }); }),
     createdAt:Date.now()
   };
   openEditor(duplicate, "duplicate");
@@ -672,6 +739,7 @@ function openSheet(id: string): void {
   if (c.attributes.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div><div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value || "—") + '</strong></div>'; }).join("") + '</div></section>';
   if (c.resources.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("resources") + '</h3></div><div class="sheet-resource-list">' + c.resources.map(function (r) {
     if (r.kind === "bar") return '<div class="sheet-resource is-bar">' + barMarkup(r.name, r.current, r.maximum) + '</div>';
+    if (r.kind === "clock") return '<div class="sheet-resource is-bar">' + clockMarkup(r.name, r.current, r.maximum) + '</div>';
     const summary = showResource(r, { current:r.current, maximum:r.maximum, value:r.value, enabled:r.enabled });
     return '<div class="sheet-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + esc(summary) + '</span></div></div>';
   }).join("") + '</div></section>';
@@ -759,22 +827,28 @@ async function setupContextMenu(): Promise<void> {
 function renderInstance(linked: LinkedInstance, editable: boolean): string {
   const c = linked.template;
   const activePhase = c.phases.find(function (phase) { return phase.id === linked.phaseId; }) || c.phases[0];
-  const phaseMarkup = c.phases.length ? '<section class="phase-current"><label class="field-label">' + tr("currentPhase") + (editable ? '<select id="instance-phase">' + c.phases.map(function (phase) { return '<option value="' + esc(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + esc(phase.name) + '</option>'; }).join("") + '</select>' : '<strong>' + esc(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + esc(activePhase.description) + '</p>' : "") + '</section>' : "";
+  const resources = resourcesForPhase(c, activePhase);
+  const attributesList = attributesForPhase(c, activePhase);
+  const abilitiesList = abilitiesForPhase(c, activePhase);
+  const phaseMarkup = c.phases.length ? '<section class="phase-current"><label class="field-label">' + tr("currentPhase") + (editable ? '<select id="instance-phase">' + c.phases.map(function (phase) { return '<option value="' + esc(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + esc(phase.name) + '</option>'; }).join("") + '</select><button type="button" class="button button-primary phase-activate" id="instance-activate-phase">' + tr("activatePhase") + '</button>' : '<strong>' + esc(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + esc(activePhase.description) + '</p>' : "") + '</section>' : "";
   let resourceMarkup = "";
-  if (!c.resources.length) resourceMarkup = '<p class="collection-empty">' + tr("noResourcesInstance") + '</p>';
-  c.resources.forEach(function (r) {
+  if (!resources.length) resourceMarkup = '<p class="collection-empty">' + tr("noResourcesInstance") + '</p>';
+  resources.forEach(function (r) {
     const state = stateFor(linked, r);
     let controls = "";
-    if (!editable) controls = '<div class="instance-read-value">' + esc(showResource(r, state)) + '</div>';
-    else if (r.kind === "bar") controls = '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>';
+    if (!editable) controls = r.kind === "list"
+      ? '<div class="instance-list-read">' + esc(state.value).split(/\r?\n/).filter(Boolean).map(function (line) { return '<span>' + line + '</span>'; }).join("") + '</div>'
+      : '<div class="instance-read-value">' + esc(showResource(r, state)) + '</div>';
+    else if (r.kind === "bar" || r.kind === "clock") controls = '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>';
     else if (r.kind === "number") controls = '<input class="instance-text-control" type="number" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
     else if (r.kind === "text") controls = '<input class="instance-text-control" type="text" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
+    else if (r.kind === "list") controls = '<textarea class="resource-list-editor" rows="3" data-resource-id="' + esc(r.id) + '" data-field="value">' + esc(state.value) + '</textarea>';
     else controls = '<label class="instance-toggle"><input type="checkbox" data-resource-id="' + esc(r.id) + '" data-field="enabled" ' + (state.enabled ? "checked" : "") + '/><span>' + (state.enabled ? tr("on") : tr("off")) + '</span></label>';
-    const preview = r.kind === "bar" ? barMarkup(r.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + esc(r.name) + '</strong></div>';
-    resourceMarkup += '<div class="instance-resource' + (r.kind === "bar" ? " is-bar" : "") + '">' + preview + controls + '</div>';
+    const preview = r.kind === "bar" ? barMarkup(r.name, state.current, state.maximum) : r.kind === "clock" ? clockMarkup(r.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + esc(r.name) + '</strong></div>';
+    resourceMarkup += '<div class="instance-resource' + (r.kind === "bar" || r.kind === "clock" ? " is-bar" : "") + '">' + preview + controls + '</div>';
   });
-  const attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
-  const abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
+  const attributes = attributesList.length ? '<div class="attribute-grid">' + attributesList.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
+  const abilities = abilitiesList.length ? '<div class="sheet-ability-list">' + abilitiesList.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
   return '<main class="instance-shell element-' + c.element + '" data-element="' + c.element + '"><header class="instance-header">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
 
@@ -803,32 +877,38 @@ async function openInstancePage(itemId: string): Promise<void> {
     document.querySelectorAll<HTMLInputElement>("[data-field='enabled']").forEach(function (input) {
       input.addEventListener("change", function () { const label = input.closest(".instance-toggle")?.querySelector("span"); if (label) label.textContent = input.checked ? tr("on") : tr("off"); });
     });
-    if (editable) document.querySelector<HTMLButtonElement>("#instance-save")?.addEventListener("click", async function () {
-      const next: Record<string, ResourceState> = {};
-      linked.template.resources.forEach(function (r) {
-        const old = stateFor(linked, r);
-        next[r.id] = { current:old.current, maximum:old.maximum, value:old.value, enabled:old.enabled };
-      });
-      document.querySelectorAll<HTMLInputElement>("[data-resource-id]").forEach(function (input) {
-        const id = input.dataset.resourceId || "";
-        const field = input.dataset.field || "";
-        const entry = next[id];
-        if (!entry) return;
-        if (field === "current" || field === "maximum") entry[field] = num(input.value);
-        else if (field === "value") entry.value = input.value;
-        else if (field === "enabled") entry.enabled = input.checked;
-      });
-      try {
-        const phaseId = document.querySelector<HTMLSelectElement>("#instance-phase")?.value || linked.phaseId;
-        await OBR.scene.items.updateItems([item], function (items) {
-          items.forEach(function (sceneItem) {
-            const latest = sceneItem.metadata[META_KEY];
-            if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId });
-          });
+    if (editable) {
+      const persistInstance = async function (activatePhase: boolean): Promise<void> {
+        const next: Record<string, ResourceState> = Object.assign({}, state);
+        const visiblePhase = template.phases.find(function (phase) { return phase.id === linked.phaseId; }) || template.phases[0];
+        resourcesForPhase(template, visiblePhase).forEach(function (resource) {
+          const old = state[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+          next[resource.id] = { current:old.current, maximum:old.maximum, value:old.value, enabled:old.enabled };
         });
-        alert(tr("saved"));
-      } catch (error) { console.error(error); alert(tr("saveFail")); }
-    });
+        document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-resource-id]").forEach(function (input) {
+          const id = input.dataset.resourceId || "";
+          const field = input.dataset.field || "";
+          const entry = next[id];
+          if (!entry) return;
+          if (field === "current" || field === "maximum") entry[field] = num(input.value);
+          else if (field === "value") entry.value = input.value;
+          else if (field === "enabled") entry.enabled = (input as HTMLInputElement).checked;
+        });
+        try {
+          const phaseId = activatePhase ? (document.querySelector<HTMLSelectElement>("#instance-phase")?.value || linked.phaseId) : linked.phaseId;
+          await OBR.scene.items.updateItems([item], function (items) {
+            items.forEach(function (sceneItem) {
+              const latest = sceneItem.metadata[META_KEY];
+              if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId });
+            });
+          });
+          alert(tr("saved"));
+          if (activatePhase) await openInstancePage(itemId);
+        } catch (error) { console.error(error); alert(tr("saveFail")); }
+      };
+      document.querySelector<HTMLButtonElement>("#instance-save")?.addEventListener("click", function () { void persistInstance(false); });
+      document.querySelector<HTMLButtonElement>("#instance-activate-phase")?.addEventListener("click", function () { void persistInstance(true); });
+    }
   } catch (error) {
     console.error("Monster Codex: unable to open token sheet", error);
     app.innerHTML = '<div class="instance-error">' + tr("noToken") + '<button class="button button-quiet" id="instance-close">' + tr("close") + '</button></div>';

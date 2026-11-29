@@ -22,3 +22,11 @@ export function barMarkup(label: string, current: number, maximum: number, mini 
     '<div class="mc-bar-track"><span class="mc-bar-fill"></span><span class="mc-bar-sheen"></span><span class="mc-bar-ticks"></span></div>' +
     '<div class="mc-bar-text"><b>' + escapeText(label) + '</b><i>' + current + '<small> / ' + maximum + '</small></i></div></div>';
 }
+
+/** Segmented clock resource for charges, countdowns and progress tracks. */
+export function clockMarkup(label: string, current: number, maximum: number, mini = false): string {
+  const total = Math.max(0, Math.min(12, Math.floor(maximum)));
+  const filled = Math.max(0, Math.min(total, Math.floor(current)));
+  const segments = Array.from({ length: total }, (_, index) => '<i class="' + (index < filled ? "is-filled" : "") + '"></i>').join("");
+  return '<div class="mc-clock' + (mini ? " is-mini" : "") + '"><div class="mc-clock-head"><b>' + escapeText(label) + '</b><span>' + current + ' / ' + maximum + '</span></div><div class="mc-clock-track" style="--clock-segments:' + Math.max(1, total) + '">' + (segments || '<i></i>') + '</div></div>';
+}

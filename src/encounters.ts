@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { barMarkup } from "./ui";
+import { barMarkup, clockMarkup } from "./ui";
 
 export type CreatureRecord = {
   id: string;
@@ -11,9 +11,9 @@ export type CreatureRecord = {
   element?: "blood" | "death" | "knowledge" | "energy";
   sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
-  resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean }>;
+  resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean }>;
   abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "manual" | "resource"; resourceId?: string; cost?: number }>;
-  phases?: Array<{ id: string; name: string; description: string }>;
+  phases?: Array<{ id: string; name: string; description: string; attributes?: Array<{ id:string; label:string; value:string }>; resources?: Array<{ id:string; name:string; kind:"bar"|"number"|"text"|"toggle"|"list"|"clock"; current:number; maximum:number; value:string; enabled:boolean; isHealth?:boolean }>; abilities?: Array<{ id:string; name:string; description:string; mode?:"info"|"manual"|"resource"; resourceId?:string; cost?:number }> }>;
   createdAt: number;
 };
 
@@ -51,7 +51,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"O gerenciamento de encontros está disponível apenas para o Mestre.",
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
-    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", current:"Atual", maximum:"Máximo",
+    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", activatePhase:"Ativar fase", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", current:"Atual", maximum:"Máximo",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
     missingInstance:"Esta instância não existe mais neste encontro. Reabra o gerenciamento para atualizar os dados.",
@@ -82,7 +82,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"La gestión de encuentros está disponible solo para el Director.",
     sceneError:"Abre una escena de Owlbear para preparar y gestionar encuentros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCUENTRO", instanceHelp:"Estado exclusivo de esta criatura en este encuentro.",
-    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase actual", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", current:"Actual", maximum:"Máximo",
+    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase actual", activatePhase:"Activar fase", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", current:"Actual", maximum:"Máximo",
     on:"Activado", off:"Desactivado", saveState:"Guardar estado", saved:"Estado de la criatura guardado.",
     stateError:"No se pudo guardar el estado de esta instancia.", close:"Cerrar ficha",
     missingInstance:"Esta instancia ya no existe en este encuentro. Abre de nuevo la gestión para actualizar los datos.",
@@ -113,7 +113,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"Encounter management is available to the Game Master only.",
     sceneError:"Open an Owlbear scene to prepare and manage encounters.",
     instanceSheet:"INDIVIDUAL SHEET · ENCOUNTER", instanceHelp:"State belonging only to this creature in this encounter.",
-    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", phaseLabel:"Current phase", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", current:"Current", maximum:"Maximum",
+    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", phaseLabel:"Current phase", activatePhase:"Activate phase", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", current:"Current", maximum:"Maximum",
     on:"On", off:"Off", saveState:"Save state", saved:"Creature state saved.",
     stateError:"Could not save this instance state.", close:"Close sheet",
     missingInstance:"This instance no longer exists in this encounter. Reopen the manager to refresh the data.",
@@ -140,7 +140,8 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 function initialResources(creature: CreatureRecord): Record<string, ResourceState> {
   const state: Record<string, ResourceState> = {};
-  creature.resources.forEach(function (resource) {
+  const resources = creature.resources.concat((creature.phases || []).flatMap(function (phase) { return phase.resources || []; }));
+  resources.forEach(function (resource) {
     state[resource.id] = {
       current: resource.current,
       maximum: resource.maximum,
@@ -290,11 +291,14 @@ export async function renderEncounterManager(
       }
       let applied = 0;
       targetEncounter.entries.forEach(function (entry) {
-        const health = entry.template.resources.find(function (resource) { return resource.isHealth && resource.kind === "bar"; })
-          || entry.template.resources.find(function (resource) { return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim()); })
-          || entry.template.resources.find(function (resource) { return resource.kind === "bar"; });
-        if (!health) return;
         entry.instances.forEach(function (instance) {
+          const activePhase = (entry.template.phases || []).find(function (phase) { return phase.id === instance.phaseId; });
+          const phaseResources = activePhase?.resources || [];
+          const allResources = phaseResources.concat(entry.template.resources || []);
+          const health = allResources.find(function (resource) { return resource.isHealth && resource.kind === "bar"; })
+            || allResources.find(function (resource) { return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim()); })
+            || allResources.find(function (resource) { return resource.kind === "bar"; });
+          if (!health) return;
           const tokenId = instance.tokenId || "";
           const binding = selectedBindings.get(tokenId);
           if (!binding || binding.encounterId !== encounterId || binding.instanceId !== instance.id) return;
@@ -688,33 +692,38 @@ export async function renderEncounterInstancePage(
     const editable = await OBR.player.getRole() === "GM";
     const creature = entry.template;
     const activePhase = (creature.phases || []).find(function (phase) { return phase.id === instance.phaseId; }) || (creature.phases || [])[0];
-    const phaseMarkup = (creature.phases || []).length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr(language, "phaseLabel") + (editable ? '<select id="enc-phase">' + (creature.phases || []).map(function (phase) { return '<option value="' + escapeHtml(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + escapeHtml(phase.name) + '</option>'; }).join("") + '</select>' : '<strong>' + escapeHtml(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + escapeHtml(activePhase.description) + '</p>' : "") + '</section>' : "";
+    const resources = (creature.resources || []).concat(activePhase?.resources || []);
+    const attributesData = (creature.attributes || []).concat(activePhase?.attributes || []);
+    const abilitiesData = (creature.abilities || []).concat(activePhase?.abilities || []);
+    const phaseMarkup = (creature.phases || []).length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr(language, "phaseLabel") + (editable ? '<select id="enc-phase">' + (creature.phases || []).map(function (phase) { return '<option value="' + escapeHtml(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + escapeHtml(phase.name) + '</option>'; }).join("") + '</select><button type="button" class="button button-primary phase-activate" id="enc-activate-phase">' + tr(language, "activatePhase") + '</button>' : '<strong>' + escapeHtml(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + escapeHtml(activePhase.description) + '</p>' : "") + '</section>' : "";
     let resourceMarkup = "";
-    if (!creature.resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
-    creature.resources.forEach(function (resource) {
-      const state = instance ? (instance.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled }) : { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+    if (!resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
+    resources.forEach(function (resource) {
+      const state = instance.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
       let control = "";
       if (!editable) {
-        const display = resource.kind === "bar" ? state.current + " / " + state.maximum :
+        const display = resource.kind === "bar" || resource.kind === "clock" ? state.current + " / " + state.maximum :
           resource.kind === "number" ? state.value || "—" :
           resource.kind === "toggle" ? (state.enabled ? tr(language, "on") : tr(language, "off")) : state.value || "—";
-        control = '<div class="instance-read-value">' + escapeHtml(display) + '</div>';
-      } else if (resource.kind === "bar") {
+        control = resource.kind === "list" ? '<div class="instance-list-read">' + escapeHtml(state.value).split(/\r?\n/).filter(Boolean).map(function (line) { return '<span>' + line + '</span>'; }).join("") + '</div>' : '<div class="instance-read-value">' + escapeHtml(display) + '</div>';
+      } else if (resource.kind === "bar" || resource.kind === "clock") {
         control = '<div class="instance-bar-controls"><label><span>' + tr(language, "current") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr(language, "maximum") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>';
       } else if (resource.kind === "toggle") {
         control = '<label class="instance-toggle"><input type="checkbox" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="enabled" ' + (state.enabled ? "checked" : "") + '/><span>' + (state.enabled ? tr(language, "on") : tr(language, "off")) + '</span></label>';
+      } else if (resource.kind === "list") {
+        control = '<textarea class="resource-list-editor" rows="3" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="value">' + escapeHtml(state.value) + '</textarea>';
       } else {
         control = '<input class="instance-text-control" type="' + (resource.kind === "number" ? "number" : "text") + '" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="value" value="' + escapeHtml(state.value) + '"/>';
       }
-      const preview = resource.kind === "bar" ? barMarkup(resource.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>';
-      resourceMarkup += '<div class="instance-resource' + (resource.kind === "bar" ? " is-bar" : "") + '">' + preview + control + '</div>';
+      const preview = resource.kind === "bar" ? barMarkup(resource.name, state.current, state.maximum) : resource.kind === "clock" ? clockMarkup(resource.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>';
+      resourceMarkup += '<div class="instance-resource' + (resource.kind === "bar" || resource.kind === "clock" ? " is-bar" : "") + '">' + preview + control + '</div>';
     });
 
-    const attributes = creature.attributes.length
-      ? '<div class="attribute-grid">' + creature.attributes.map(function (attribute) { return '<div class="attribute-item"><span>' + escapeHtml(attribute.label) + '</span><strong>' + escapeHtml(attribute.value) + '</strong></div>'; }).join("") + '</div>'
+    const attributes = attributesData.length
+      ? '<div class="attribute-grid">' + attributesData.map(function (attribute) { return '<div class="attribute-item"><span>' + escapeHtml(attribute.label) + '</span><strong>' + escapeHtml(attribute.value) + '</strong></div>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAttributes") + '</p>';
-    const abilities = creature.abilities.length
-      ? '<div class="sheet-ability-list">' + creature.abilities.map(function (ability) { return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p></article>'; }).join("") + '</div>'
+    const abilities = abilitiesData.length
+      ? '<div class="sheet-ability-list">' + abilitiesData.map(function (ability) { return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p></article>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
     const element = elementTheme(creature.element, creature.sheetPreset);
@@ -724,7 +733,8 @@ export async function renderEncounterInstancePage(
     document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
       input.addEventListener("change", function () { const label = input.closest(".instance-toggle")?.querySelector("span"); if (label) label.textContent = input.checked ? tr(language, "on") : tr(language, "off"); });
     });
-    if (editable) document.querySelector<HTMLButtonElement>("#enc-instance-save")?.addEventListener("click", async function () {
+    if (editable) {
+      const saveEncounterState = async function (inputActivation: boolean): Promise<void> {
       try {
         const latest = await readSceneData();
         const targetEncounter = latest.encounters.find(function (item) { return item.id === binding.encounterId; });
@@ -734,30 +744,34 @@ export async function renderEncounterInstancePage(
           if (match) targetInstance = match;
         });
         if (!targetInstance) { alert(tr(language, "missingInstance")); return; }
-        const next: Record<string, ResourceState> = {};
-        creature.resources.forEach(function (resource) {
-          const old = targetInstance?.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+        const next: Record<string, ResourceState> = Object.assign({}, targetInstance.resourceState || {});
+        resources.forEach(function (resource) {
+          const old = next[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
           next[resource.id] = { current:old.current, maximum:old.maximum, value:old.value, enabled:old.enabled };
         });
-        document.querySelectorAll<HTMLInputElement>("[data-enc-resource]").forEach(function (input) {
+        document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-enc-resource]").forEach(function (input) {
           const resourceId = input.dataset.encResource || "";
           const field = input.dataset.field || "";
           const value = next[resourceId];
           if (!value) return;
           if (field === "current" || field === "maximum") value[field] = Math.max(0, Number(input.value) || 0);
           else if (field === "value") value.value = input.value;
-          else if (field === "enabled") value.enabled = input.checked;
+          else if (field === "enabled") value.enabled = (input as HTMLInputElement).checked;
         });
         targetInstance.resourceState = next;
-        const phaseId = document.querySelector<HTMLSelectElement>("#enc-phase")?.value || targetInstance.phaseId;
+        const phaseId = inputActivation ? (document.querySelector<HTMLSelectElement>("#enc-phase")?.value || targetInstance.phaseId) : targetInstance.phaseId;
         targetInstance.phaseId = phaseId;
         await writeSceneData(latest);
         alert(tr(language, "saved"));
+        if (inputActivation) await renderEncounterInstancePage(itemId, language, app);
       } catch (error) {
         console.error("Monster Codex: encounter instance save failed.", error);
         alert(tr(language, "stateError"));
       }
-    });
+      };
+      document.querySelector<HTMLButtonElement>("#enc-instance-save")?.addEventListener("click", function () { void saveEncounterState(false); });
+      document.querySelector<HTMLButtonElement>("#enc-activate-phase")?.addEventListener("click", function () { void saveEncounterState(true); });
+    }
     return true;
   } catch (error) {
     console.error("Monster Codex: encounter sheet could not be opened.", error);

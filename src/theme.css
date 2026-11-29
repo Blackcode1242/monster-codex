@@ -802,3 +802,146 @@ body.map-popover-mode::before { display: none; }
 @media (max-width: 560px) {
   .element-template-grid { grid-template-columns: 1fr; padding-left: 14px; padding-right: 14px; }
 }
+
+
+/* 0.7.0 — phase additions, list resources, clocks and HUD status styles */
+.phase-editor-card {
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+  background: rgba(0,0,0,.16);
+}
+.phase-content-editor {
+  margin-top: 10px;
+  border-top: 1px solid var(--gold-line);
+  padding-top: 9px;
+}
+.phase-content-editor > summary {
+  cursor: pointer;
+  color: var(--accent, var(--gold-2));
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.phase-content-editor section {
+  margin-top: 12px;
+}
+.phase-content-editor h4 {
+  margin: 0 0 8px;
+  color: var(--text-soft);
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.phase-extra-row {
+  margin: 7px 0;
+}
+.resource-list-editor {
+  width: 100%;
+  min-height: 58px;
+  resize: vertical;
+  padding: 9px 10px;
+  border: 1px solid var(--gold-line);
+  border-radius: 8px;
+  background: rgba(0,0,0,.22);
+  color: var(--text);
+  font: inherit;
+}
+.instance-list-read {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.instance-list-read span {
+  padding: 4px 8px;
+  border: 1px solid var(--gold-line);
+  border-radius: 999px;
+  color: var(--text-soft);
+  font-size: .8rem;
+}
+.phase-activate {
+  margin-left: 8px;
+  padding: 6px 10px;
+  font-size: .78rem;
+}
+.mc-clock {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  width: 100%;
+}
+.mc-clock-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: .76rem;
+  color: var(--text-soft);
+}
+.mc-clock-head b {
+  color: var(--text);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc-clock-head span {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.mc-clock-track {
+  display: grid;
+  grid-template-columns: repeat(var(--clock-segments, 6), minmax(0, 1fr));
+  gap: 3px;
+}
+.mc-clock-track i {
+  min-height: 9px;
+  border: 1px solid var(--element-2, var(--gold-3));
+  border-radius: 3px;
+  background: rgba(0,0,0,.3);
+}
+.mc-clock-track i.is-filled {
+  background: var(--element, var(--gold-2));
+  box-shadow: 0 0 7px var(--element-glow, rgba(220,185,107,.24));
+}
+.mc-clock.is-mini .mc-clock-head {
+  font-size: .68rem;
+}
+.mc-clock.is-mini .mc-clock-track i {
+  min-height: 6px;
+}
+.hud-custom-colors {
+  margin: 8px 0 14px;
+}
+.hud-custom-colors[hidden] {
+  display: none;
+}
+.hud-custom-colors > strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-soft);
+  font-size: .78rem;
+}
+.hud-color-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.hud-color-grid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-soft);
+  font-size: .8rem;
+}
+.hud-color-grid input[type="color"] {
+  width: 38px;
+  height: 28px;
+  border: 1px solid var(--gold-line);
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px;
+}

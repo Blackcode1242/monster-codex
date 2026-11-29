@@ -1,10 +1,11 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { barMarkup as bar, symbolFor } from "./ui";
+import { barMarkup as bar, clockMarkup, symbolFor } from "./ui";
 
 type Language = "pt" | "es" | "en";
-type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
+type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
 type Ability = { id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Array<{ id: string; name: string; description: string }> };
+type Phase = { id: string; name: string; description: string; resources?: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[] };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
@@ -63,8 +64,8 @@ function normalizeScene(raw: unknown): SceneData {
     encounters:Array.isArray(value.encounters) ? value.encounters as Encounter[] : []
   };
 }
-function healthResource(creature: Creature): Resource | null {
-  const resources = Array.isArray(creature.resources) ? creature.resources : [];
+function healthResource(creature: Creature, phase?: Phase): Resource | null {
+  const resources = (phase?.resources || []).concat(Array.isArray(creature.resources) ? creature.resources : []);
   return resources.find((r) => r.isHealth && r.kind === "bar")
     || resources.find((r) => r.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(r.name.trim()))
     || resources.find((r) => r.kind === "bar")
@@ -170,16 +171,20 @@ function resourceRow(language: Language, resource: Resource, state: ResourceStat
   if (resource.kind === "bar") {
     return '<div class="mc-res"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1" aria-label="−1">−</button>' + bar(resource.name, state.current, state.maximum, true) + '<button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1" aria-label="+1">+</button></div>';
   }
+  if (resource.kind === "clock") {
+    return '<div class="mc-res"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1" aria-label="−1">−</button>' + clockMarkup(resource.name, state.current, state.maximum, true) + '<button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1" aria-label="+1">+</button></div>';
+  }
   if (resource.kind === "number") {
     return '<div class="mc-res is-number"><span class="mc-res-name">' + esc(resource.name) + '</span><div class="mc-res-control"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1">−</button><strong>' + esc(state.value || "0") + '</strong><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1">+</button></div></div>';
   }
   if (resource.kind === "toggle") {
     return '<div class="mc-res is-toggle"><span class="mc-res-name">' + esc(resource.name) + '</span><button type="button" class="mc-switch' + (state.enabled ? " is-on" : "") + '" data-act="toggle" data-res="' + id + '" role="switch" aria-checked="' + (state.enabled ? "true" : "false") + '"><i></i><span>' + tr(language, state.enabled ? "on" : "off") + '</span></button></div>';
   }
+  if (resource.kind === "list") return '<div class="mc-res is-text"><span class="mc-res-name">' + esc(resource.name) + '</span><textarea rows="3" data-res-text="' + id + '" placeholder="' + tr(language, "noText") + '">' + esc(state.value) + '</textarea></div>';
   return '<div class="mc-res is-text"><span class="mc-res-name">' + esc(resource.name) + '</span><input type="text" data-res-text="' + id + '" value="' + esc(state.value) + '" placeholder="' + tr(language, "noText") + '"/></div>';
 }
 
-function abilityRow(language: Language, ability: Ability, creature: Creature, linked: LinkedToken): string {
+function abilityRow(language: Language, ability: Ability, creature: Creature, linked: LinkedToken, resources: Resource[]): string {
   const mode = ability.mode === "resource" || ability.mode === "manual" ? ability.mode : "info";
   const uses = linked.abilityUses[ability.id] || 0;
   let badge = tr(language, "passive");
@@ -188,7 +193,7 @@ function abilityRow(language: Language, ability: Ability, creature: Creature, li
     badge = tr(language, "manual");
     action = '<button type="button" class="mc-use" data-act="use" data-ability="' + esc(ability.id) + '">' + tr(language, "use") + (uses ? ' · ' + uses : "") + '</button>';
   } else if (mode === "resource") {
-    const resource = (creature.resources || []).find((item) => item.id === ability.resourceId);
+    const resource = resources.find((item) => item.id === ability.resourceId);
     badge = tr(language, "spend") + (resource ? " · " + number(ability.cost) + " " + esc(resource.name) : "");
     action = '<button type="button" class="mc-use" data-act="use" data-ability="' + esc(ability.id) + '">' + tr(language, "use") + (uses ? ' · ' + uses : "") + '</button>';
   }
@@ -208,13 +213,15 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (!linked) { app.innerHTML = '<main class="mc-card"><p class="mc-message">' + tr(language, "notFound") + '</p></main>'; return; }
     const creature = linked.creature;
     const theme = elementalTheme(creature);
-    const health = healthResource(creature);
-    const healthState = health ? normalizeState(health, linked.state[health.id]) : null;
-    const temporaryHp = number(linked.temporaryHp);
     const phases = creature.phases || [];
     const phase = phases.find((item) => item.id === linked.phaseId) || phases[0];
-    const others = (creature.resources || []).filter((item) => !health || item.id !== health.id);
-    const abilities = creature.abilities || [];
+    const resources = (creature.resources || []).concat(phase?.resources || []);
+    const attributes = (creature.attributes || []).concat(phase?.attributes || []);
+    const abilities = (creature.abilities || []).concat(phase?.abilities || []);
+    const health = healthResource(creature, phase);
+    const healthState = health ? normalizeState(health, linked.state[health.id]) : null;
+    const temporaryHp = number(linked.temporaryHp);
+    const others = resources.filter((item) => !health || item.id !== health.id);
     const subtitle = [creature.system, creature.category].filter(Boolean).join(" · ");
 
     const vitals = health && healthState
@@ -238,7 +245,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
       : "";
     const abilityBlock = abilities.length
       ? '<section class="mc-section"><h2><span>' + tr(language, "abilities") + '</span></h2><div class="mc-ability-list">' +
-        abilities.map((item) => abilityRow(language, item, creature, linked)).join("") + '</div></section>'
+        abilities.map((item) => abilityRow(language, item, creature, linked, resources)).join("") + '</div></section>'
       : "";
 
     app.innerHTML = '<main class="mc-card element-' + theme + '" data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
@@ -260,7 +267,8 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
   function adjustHealth(delta: number): Promise<void> {
     if (!Number.isFinite(delta) || delta === 0) return Promise.resolve();
     return run((draft, creature) => {
-      const resource = healthResource(creature); if (!resource) return;
+      const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
+      const resource = healthResource(creature, phase); if (!resource) return;
       const state = normalizeState(resource, draft.state[resource.id]);
       if (delta < 0) {
         const incomingDamage = Math.abs(delta);
@@ -294,7 +302,8 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (act === "toggle") {
       const resourceId = target.dataset.res || "";
       void run((draft, creature) => {
-        const resource = creature.resources.find((item) => item.id === resourceId); if (!resource) return;
+        const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
+        const resource = creature.resources.concat(phase?.resources || []).find((item) => item.id === resourceId); if (!resource) return;
         const state = normalizeState(resource, draft.state[resourceId]); state.enabled = !state.enabled; draft.state[resourceId] = state;
       });
       return;
@@ -302,9 +311,10 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (act === "step") {
       const resourceId = target.dataset.res || ""; const step = Number(target.dataset.step) || 0;
       void run((draft, creature) => {
-        const resource = creature.resources.find((item) => item.id === resourceId); if (!resource) return;
+        const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
+        const resource = creature.resources.concat(phase?.resources || []).find((item) => item.id === resourceId); if (!resource) return;
         const state = normalizeState(resource, draft.state[resourceId]);
-        if (resource.kind === "bar") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + step));
+        if (resource.kind === "bar" || resource.kind === "clock") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + step));
         else state.value = String(Math.max(0, number(state.value) + step));
         draft.state[resourceId] = state;
       });
@@ -313,13 +323,15 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (act === "use") {
       const abilityId = target.dataset.ability || "";
       void run((draft, creature) => {
-        const ability = (creature.abilities || []).find((item) => item.id === abilityId); if (!ability) return;
+        const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
+        const resources = creature.resources.concat(phase?.resources || []);
+        const ability = (creature.abilities || []).concat(phase?.abilities || []).find((item) => item.id === abilityId); if (!ability) return;
         if (ability.mode === "resource") {
-          const resource = creature.resources.find((item) => item.id === ability.resourceId);
+          const resource = resources.find((item) => item.id === ability.resourceId);
           if (resource) {
             const state = normalizeState(resource, draft.state[resource.id]);
             const cost = number(ability.cost);
-            if (resource.kind === "bar") { if (state.current < cost) { alert(tr(language, "insufficient")); return; } state.current -= cost; }
+            if (resource.kind === "bar" || resource.kind === "clock") { if (state.current < cost) { alert(tr(language, "insufficient")); return; } state.current -= cost; }
             else { const have = number(state.value); if (have < cost) { alert(tr(language, "insufficient")); return; } state.value = String(have - cost); }
             draft.state[resource.id] = state;
           }
