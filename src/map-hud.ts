@@ -136,7 +136,7 @@ async function updateHudItems(token: SceneItemLike, bounds: { min: { x: number; 
     String(asObject(label.text).plainText || "") !== nextText ||
     String(asObject(asObject(fill.metadata[HUD_KEY])).color || "") !== color;
   if (!needsUpdate) return;
-  await OBR.scene.items.updateItems([bg, fill, label], (drafts) => {
+  await OBR.scene.items.updateItems([bg, fill, label] as never, (drafts) => {
     for (const draft of drafts) {
       const item = draft as unknown as SceneItemLike & { style?: { fillColor?: string }; text?: { plainText?: string } };
       const slot = slotOf(item);
