@@ -4,7 +4,7 @@ import "./theme.css";
 import { renderEncounterManager, renderEncounterInstancePage } from "./encounters";
 import { renderMapTokenPopover, removeLegacyCombatPanel } from "./map-views";
 import { barMarkup, symbolFor } from "./ui";
-import { setupMapHealthHud, syncMapHealthHud } from "./map-hud";
+import { setupMapHealthHud, syncMapHealthHud, getMapHealthHudSettings, saveMapHealthHudSettings } from "./map-hud";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle";
@@ -17,7 +17,7 @@ type Creature = { id: string; name: string; system: string; category: string; de
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.6.1";
+const VERSION = "0.6.2";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -165,6 +165,47 @@ const extra: Record<Language, Record<string, string>> = {
     libraryKicker:"GAME MASTER BESTIARY", openSheet:"Open sheet", vitality:"Vitality"
   }
 };
+
+const hudWords: Record<Language, Record<string, string>> = {
+  pt: {
+    nav:"HUD", title:"Configuração do HUD", intro:"Defina como as informações de vida das criaturas aparecem para você e para os jogadores.",
+    visibility:"Visibilidade para jogadores", gmOnly:"Só mestre", gmOnlyHelp:"Somente o Mestre visualiza o HUD. Os jogadores não veem indicadores de vida.",
+    statusOnly:"Só estado", statusOnlyHelp:"O Mestre vê os valores completos. Os jogadores veem apenas Ileso, Ferido ou Crítico, sem números ou barra proporcional.",
+    followMovement:"Acompanhar movimento", followMovementHelp:"O HUD acompanha o token quando ele é movimentado.",
+    followVisibility:"Acompanhar visibilidade", followVisibilityHelp:"O HUD respeita quando o token é ocultado ou exibido.",
+    deleteWithToken:"Remover junto com o token", deleteWithTokenHelp:"O HUD é removido quando o token correspondente é excluído.",
+    duplicate:"Prevenção de duplicação", duplicateHelp:"Ativa automaticamente. O Monster Codex mantém somente um HUD por token.",
+    save:"Salvar configurações", cancel:"Cancelar", saved:"Configurações do HUD salvas para esta sala.",
+    saveError:"Não foi possível salvar as configurações do HUD.", roomRequired:"Abra o Monster Codex dentro de uma sala do Owlbear para configurar o HUD.",
+    readOnly:"Somente o Mestre pode alterar estas configurações."
+  },
+  es: {
+    nav:"HUD", title:"Configuración del HUD", intro:"Define cómo se muestra la información de vida de las criaturas para ti y para los jugadores.",
+    visibility:"Visibilidad para jugadores", gmOnly:"Solo director", gmOnlyHelp:"Solo el Director ve el HUD. Los jugadores no ven indicadores de vida.",
+    statusOnly:"Solo estado", statusOnlyHelp:"El Director ve los valores completos. Los jugadores solo ven Ileso, Herido o Crítico, sin números ni barra proporcional.",
+    followMovement:"Seguir movimiento", followMovementHelp:"El HUD acompaña al token cuando se mueve.",
+    followVisibility:"Seguir visibilidad", followVisibilityHelp:"El HUD respeta cuando el token se oculta o se muestra.",
+    deleteWithToken:"Eliminar junto con el token", deleteWithTokenHelp:"El HUD se elimina cuando se borra el token correspondiente.",
+    duplicate:"Prevenir duplicados", duplicateHelp:"Siempre activo. Monster Codex mantiene un solo HUD por token.",
+    save:"Guardar configuración", cancel:"Cancelar", saved:"Configuración del HUD guardada para esta sala.",
+    saveError:"No se pudo guardar la configuración del HUD.", roomRequired:"Abre Monster Codex dentro de una sala de Owlbear para configurar el HUD.",
+    readOnly:"Solo el Director puede cambiar esta configuración."
+  },
+  en: {
+    nav:"HUD", title:"HUD settings", intro:"Choose how creature health information appears to you and your players.",
+    visibility:"Player visibility", gmOnly:"GM only", gmOnlyHelp:"Only the Game Master sees the HUD. Players see no health indicators.",
+    statusOnly:"Status only", statusOnlyHelp:"The GM sees full values. Players see only Unharmed, Wounded or Critical, without numbers or a proportional bar.",
+    followMovement:"Follow movement", followMovementHelp:"The HUD follows the token when it moves.",
+    followVisibility:"Follow visibility", followVisibilityHelp:"The HUD follows the token when it is hidden or shown.",
+    deleteWithToken:"Remove with token", deleteWithTokenHelp:"The HUD is removed when its associated token is deleted.",
+    duplicate:"Prevent duplicates", duplicateHelp:"Always active. Monster Codex keeps only one HUD per token.",
+    save:"Save settings", cancel:"Cancel", saved:"HUD settings saved for this room.",
+    saveError:"Could not save HUD settings.", roomRequired:"Open Monster Codex inside an Owlbear room to configure the HUD.",
+    readOnly:"Only the Game Master can change these settings."
+  }
+};
+function htr(key: string): string { return hudWords[lang][key] || hudWords.pt[key] || key; }
+
 function tr(key: string): string { return copy[lang][key] || extra[lang][key] || copy.pt[key] || extra.pt[key] || key; }
 function createId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
 function esc(value: string): string {
@@ -264,15 +305,46 @@ function render(): void {
     ? '<div class="empty-state"><div class="empty-mark">⌕</div><h3>' + tr("noneFound") + '</h3><p>' + tr("noMatch") + '</p></div>'
     : '<div class="empty-state"><div class="empty-mark">✧</div><h3>' + tr("emptyTitle") + '</h3><p>' + tr("emptyText") + '</p><button class="button button-primary" id="empty-new" type="button">＋ ' + tr("addFirst") + '</button></div>');
 
-  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><span class="brand-kicker">' + tr("libraryKicker") + '</span><h1>Monster <span>Codex</span></h1><p class="brand-sub">' + tr("subtitle") + '</p></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
+  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><span class="brand-kicker">' + tr("libraryKicker") + '</span><h1>Monster <span>Codex</span></h1><p class="brand-sub">' + tr("subtitle") + '</p></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button><button type="button" class="main-nav-button" id="show-hud-settings">' + htr("nav") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
   '<dialog id="creature-dialog" class="codex-dialog creature-editor-dialog"><form id="creature-form" method="dialog"><div class="dialog-head"><div><h2 id="dialog-title">' + tr("editorNew") + '</h2></div><button type="button" class="dialog-close" id="dialog-close">×</button></div><nav class="editor-tabs"><button type="button" class="editor-tab is-active" data-editor-tab="identity">' + tr("editorIdentity") + '</button><button type="button" class="editor-tab" data-editor-tab="build">' + tr("editorBuild") + '</button><button type="button" class="editor-tab" data-editor-tab="abilities">' + tr("editorAbilities") + '</button><button type="button" class="editor-tab" data-editor-tab="phases">' + tr("editorPhases") + '</button></nav><div class="editor-scroll"><input type="hidden" id="creature-id"/>' +
   '<section class="editor-panel is-active" data-editor-panel="identity"><div class="identity-editor-grid"><div class="portrait-editor"><div id="creature-portrait-preview" class="portrait-preview"><span>✧</span></div><strong>' + tr("portrait") + '</strong><p>' + tr("imageHelp") + '</p><div class="portrait-actions"><button type="button" class="button button-quiet" id="choose-image">' + tr("chooseImage") + '</button><button type="button" class="button button-quiet" id="image-from-token">' + tr("portraitFromToken") + '</button><button type="button" class="button button-quiet" id="image-from-url">' + tr("portraitFromUrl") + '</button><button type="button" class="text-action" id="remove-image">' + tr("removeImage") + '</button></div><div class="portrait-url-row" id="portrait-url-row" hidden><input id="portrait-url" type="url" placeholder="https://..."/><button type="button" class="button button-primary" id="portrait-url-apply">' + tr("portraitApply") + '</button></div><p class="portrait-status" id="portrait-status" role="status"></p></div><div class="identity-fields"><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="4" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label><div class="field-label element-field"><span>' + tr("element") + '</span><input type="hidden" id="creature-element" value="knowledge"/><div class="element-picker" id="element-picker">' + (["blood", "death", "knowledge", "energy"] as ElementTheme[]).map(function (el) { return '<button type="button" class="element-choice element-' + el + '" data-element-choice="' + el + '"><i>' + elementSymbol(el) + '</i><b>' + tr(el) + '</b></button>'; }).join("") + '</div></div></div></div></section>' +
   '<section class="editor-panel" data-editor-panel="build"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("attributes") + '</h3><p>' + tr("attrHelp") + '</p></div><button type="button" class="add-row" id="add-attribute">＋ ' + tr("add") + '</button></div><div id="attributes-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("resources") + '</h3><p>' + tr("resourceHelp") + '</p></div><button type="button" class="add-row" id="add-resource">＋ ' + tr("add") + '</button></div><div id="resources-editor" class="collection-editor"></div></section></section>' +
   '<section class="editor-panel" data-editor-panel="abilities"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section></section>' +
   '<section class="editor-panel" data-editor-panel="phases"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("phases") + '</h3><p>' + tr("phaseHelp") + '</p></div><button type="button" class="add-row" id="add-phase">＋ ' + tr("addPhase") + '</button></div><div id="phases-editor" class="collection-editor"></div></section></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
-  '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>';
+  '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>' +
+  '<dialog id="hud-settings-dialog" class="codex-dialog hud-settings-dialog"><form method="dialog"><div class="dialog-head"><div><h2>' + htr("title") + '</h2><p class="dialog-subtitle">' + htr("intro") + '</p></div><button type="button" class="dialog-close" id="hud-settings-close">×</button></div><div class="hud-settings-body"><label class="hud-setting-field"><span>' + htr("visibility") + '</span><select id="hud-visibility"><option value="gm-only">' + htr("gmOnly") + '</option><option value="status">' + htr("statusOnly") + '</option></select></label><p class="hud-setting-help" id="hud-visibility-help">' + htr("gmOnlyHelp") + '</p><label class="hud-setting-switch"><span><strong>' + htr("followMovement") + '</strong><small>' + htr("followMovementHelp") + '</small></span><input type="checkbox" id="hud-follow-movement"/></label><label class="hud-setting-switch"><span><strong>' + htr("followVisibility") + '</strong><small>' + htr("followVisibilityHelp") + '</small></span><input type="checkbox" id="hud-follow-visibility"/></label><label class="hud-setting-switch"><span><strong>' + htr("deleteWithToken") + '</strong><small>' + htr("deleteWithTokenHelp") + '</small></span><input type="checkbox" id="hud-delete-with-token"/></label><div class="hud-setting-fixed"><strong>' + htr("duplicate") + '</strong><small>' + htr("duplicateHelp") + '</small><span>✓</span></div><p class="hud-settings-readonly" id="hud-settings-readonly" hidden>' + htr("readOnly") + '</p></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="hud-settings-cancel">' + htr("cancel") + '</button><button type="button" class="button button-primary" id="hud-settings-save">' + htr("save") + '</button></div></form></dialog>';
 
   bindMain();
+}
+
+
+async function openHudSettings(): Promise<void> {
+  if (!OBR.isReady) { alert(htr("roomRequired")); return; }
+  const dialog = document.querySelector<HTMLDialogElement>("#hud-settings-dialog");
+  const visibility = document.querySelector<HTMLSelectElement>("#hud-visibility");
+  const movement = document.querySelector<HTMLInputElement>("#hud-follow-movement");
+  const visibilityFollow = document.querySelector<HTMLInputElement>("#hud-follow-visibility");
+  const remove = document.querySelector<HTMLInputElement>("#hud-delete-with-token");
+  const saveButton = document.querySelector<HTMLButtonElement>("#hud-settings-save");
+  const readonly = document.querySelector<HTMLElement>("#hud-settings-readonly");
+  if (!dialog || !visibility || !movement || !visibilityFollow || !remove || !saveButton) return;
+  try {
+    const [settings, role] = await Promise.all([getMapHealthHudSettings(), OBR.player.getRole()]);
+    const editable = role === "GM";
+    visibility.value = settings.visibility;
+    movement.checked = settings.followMovement;
+    visibilityFollow.checked = settings.followVisibility;
+    remove.checked = settings.deleteWithToken;
+    [visibility, movement, visibilityFollow, remove].forEach(function (input) { input.disabled = !editable; });
+    saveButton.hidden = !editable;
+    if (readonly) readonly.hidden = editable;
+    const help = document.querySelector<HTMLElement>("#hud-visibility-help");
+    if (help) help.textContent = htr(settings.visibility === "status" ? "statusOnlyHelp" : "gmOnlyHelp");
+    if (!dialog.open) dialog.showModal();
+  } catch (error) {
+    console.error("Monster Codex: HUD settings could not be opened.", error);
+    alert(htr("roomRequired"));
+  }
 }
 
 function bindMain(): void {
@@ -281,6 +353,28 @@ function bindMain(): void {
     if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); }
   });
   document.querySelector("#show-encounters")?.addEventListener("click", function () { void renderEncounterManager(creatures, lang, function () { render(); }); });
+  document.querySelector("#show-hud-settings")?.addEventListener("click", function () { void openHudSettings(); });
+  document.querySelector("#hud-settings-close")?.addEventListener("click", function () { document.querySelector<HTMLDialogElement>("#hud-settings-dialog")?.close(); });
+  document.querySelector("#hud-settings-cancel")?.addEventListener("click", function () { document.querySelector<HTMLDialogElement>("#hud-settings-dialog")?.close(); });
+  document.querySelector<HTMLSelectElement>("#hud-visibility")?.addEventListener("change", function (event) {
+    const selected = (event.target as HTMLSelectElement).value;
+    const help = document.querySelector<HTMLElement>("#hud-visibility-help");
+    if (help) help.textContent = htr(selected === "status" ? "statusOnlyHelp" : "gmOnlyHelp");
+  });
+  document.querySelector("#hud-settings-save")?.addEventListener("click", async function () {
+    const visibility = document.querySelector<HTMLSelectElement>("#hud-visibility")?.value;
+    const followMovement = document.querySelector<HTMLInputElement>("#hud-follow-movement")?.checked;
+    const followVisibility = document.querySelector<HTMLInputElement>("#hud-follow-visibility")?.checked;
+    const deleteWithToken = document.querySelector<HTMLInputElement>("#hud-delete-with-token")?.checked;
+    try {
+      await saveMapHealthHudSettings({ visibility:visibility === "status" ? "status" : "gm-only", followMovement:!!followMovement, followVisibility:!!followVisibility, deleteWithToken:!!deleteWithToken });
+      document.querySelector<HTMLDialogElement>("#hud-settings-dialog")?.close();
+      alert(htr("saved"));
+    } catch (error) {
+      console.error("Monster Codex: HUD settings could not be saved.", error);
+      alert(htr("saveError"));
+    }
+  });
   document.querySelectorAll<HTMLButtonElement>("[data-editor-tab]").forEach(function (button) {
     button.addEventListener("click", function () {
       const tab = button.dataset.editorTab || "identity";

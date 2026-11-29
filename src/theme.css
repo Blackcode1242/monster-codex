@@ -707,3 +707,27 @@ body.map-popover-mode::before { display: none; }
 .sheet-dialog .sheet-content { position: relative; }
 .instance-resource.is-bar { gap: 20px; padding-top: 18px; }
 .instance-shell .phase-current { margin-top: 0; }
+
+
+/* Local single-image HUD settings */
+.hud-settings-dialog { width: min(560px, calc(100vw - 28px)); max-width: 560px; }
+.hud-settings-dialog form { display: flex; flex-direction: column; min-height: 0; }
+.hud-settings-dialog .dialog-head { padding: 18px 20px 14px; }
+.hud-settings-dialog .dialog-head h2 { margin: 0; color: var(--gold-1); font-family: var(--f-display); font-size: 21px; }
+.hud-settings-dialog .dialog-subtitle { margin-top: 7px; max-width: 390px; line-height: 1.45; }
+.hud-settings-body { display: grid; gap: 13px; padding: 18px 20px; }
+.hud-setting-field { display: grid; gap: 8px; color: var(--gold-1); font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.hud-setting-field select { width: 100%; padding: 12px; border: 1px solid var(--gold-line); border-radius: 10px; background: var(--bg-2); color: var(--text); font: 700 13px var(--f-ui); }
+.hud-setting-help { margin: -5px 0 3px; color: var(--text-soft); font: 500 13px/1.45 var(--f-flavor); }
+.hud-setting-switch, .hud-setting-fixed {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 13px;
+  border: 1px solid var(--gold-line); border-radius: 12px; background: rgba(255,255,255,.025);
+}
+.hud-setting-switch span, .hud-setting-fixed { min-width: 0; }
+.hud-setting-switch strong, .hud-setting-fixed strong { display: block; color: var(--text); font: 700 11px/1.3 var(--f-ui); letter-spacing: .06em; }
+.hud-setting-switch small, .hud-setting-fixed small { display: block; margin-top: 5px; color: var(--text-soft); font: 500 13px/1.35 var(--f-flavor); }
+.hud-setting-switch input { flex: 0 0 auto; width: 19px; height: 19px; accent-color: var(--gold-2); }
+.hud-setting-fixed > span { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: 50%; color: #102015; background: #8cce9b; font-weight: 900; }
+.hud-settings-readonly { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(220,185,107,.09); color: var(--gold-1); font: 600 12px/1.4 var(--f-ui); }
+.hud-settings-dialog .dialog-actions { padding: 14px 20px 18px; border-top: 1px solid var(--gold-line); }
+.hud-settings-dialog button[hidden] { display: none !important; }
