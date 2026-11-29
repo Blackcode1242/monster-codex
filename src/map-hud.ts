@@ -82,6 +82,7 @@ let syncing = false;
 let syncAgain = false;
 let subscribed = false;
 let syncTimer: number | undefined;
+let lastSyncError = "";
 
 function asObject(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
@@ -225,8 +226,32 @@ function imageSvg(value: HudValue, mode: "full" | "status", lang: "pt" | "es" | 
     '<path d="M886 139 l8 8 -8 8 -8 -8Z" fill="none" stroke="' + palette.accent + '" stroke-width="2" opacity=".7"/>' +
     '</svg>';
 }
-function dataUrl(svg: string): string {
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+async function rasterizeSvg(svg: string): Promise<{ width: number; height: number; mime: string; url: string }> {
+  const objectUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = objectUrl;
+    if (typeof image.decode === "function") {
+      await image.decode();
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error("Não foi possível rasterizar a composição SVG do HUD."));
+      });
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = SVG_WIDTH;
+    canvas.height = SVG_HEIGHT;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("O navegador não disponibilizou Canvas 2D para gerar o HUD.");
+    context.drawImage(image, 0, 0, SVG_WIDTH, SVG_HEIGHT);
+    const url = canvas.toDataURL("image/png");
+    if (!url.startsWith("data:image/png")) throw new Error("O navegador não conseguiu gerar a imagem PNG do HUD.");
+    return { width: SVG_WIDTH, height: SVG_HEIGHT, mime: "image/png", url };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 function signature(value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", width: number, settings: HudSettings): string {
   const healthState = mode === "full" ? value.current + "/" + value.maximum : stateLabel(value.current, value.maximum, lang);
@@ -251,7 +276,7 @@ async function imageGeometry(bounds: Bounds): Promise<{ width: number; height: n
   const height = width * SVG_HEIGHT / SVG_WIDTH;
   const center = {
     x: bounds.min.x + bounds.width / 2,
-    y: bounds.max.y + Math.max(7, bounds.width * 0.07) + height / 2
+    y: bounds.min.y - Math.max(7, bounds.width * 0.07) - height / 2
   };
   let sceneDpi = 100;
   try {
@@ -262,8 +287,9 @@ async function imageGeometry(bounds: Bounds): Promise<{ width: number; height: n
 }
 async function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): Promise<void> {
   const sig = signature(value, mode, lang, geometry.width, settings);
+  const imageContent = await rasterizeSvg(imageSvg(value, mode, lang));
   const item = buildImage(
-    { width: SVG_WIDTH, height: SVG_HEIGHT, mime: "image/svg+xml", url: dataUrl(imageSvg(value, mode, lang)) },
+    imageContent,
     { dpi: geometry.dpi, offset: { x: SVG_WIDTH / 2, y: SVG_HEIGHT / 2 } }
   )
     .name("Monster Codex HUD · " + value.creature.name)
@@ -274,9 +300,9 @@ async function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full"
     .disableAutoZIndex(true)
     .locked(true)
     .visible(settings.followVisibility ? token.visible !== false : true)
+    .disableAttachmentBehavior(disabledAttachmentBehaviors(settings))
     .metadata(metadataFor(token.id, sig))
     .build();
-  (item as unknown as { disableAttachmentBehavior?: string[] }).disableAttachmentBehavior = disabledAttachmentBehaviors(settings);
   await OBR.scene.local.addItems([item]);
 }
 async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): Promise<void> {
@@ -285,7 +311,7 @@ async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, val
   const desiredVisible = settings.followVisibility ? token.visible !== false : true;
   if (oldMeta.signature === sig && oldMeta.version === HUD_VERSION && existing.attachedTo === token.id && existing.visible === desiredVisible) return;
   const behavior = disabledAttachmentBehaviors(settings);
-  const nextImage = { width: SVG_WIDTH, height: SVG_HEIGHT, mime: "image/svg+xml", url: dataUrl(imageSvg(value, mode, lang)) };
+  const nextImage = await rasterizeSvg(imageSvg(value, mode, lang));
   await OBR.scene.local.updateItems([existing as never], (drafts) => {
     for (const draft of drafts) {
       const item = draft as unknown as Loose;
@@ -384,8 +410,14 @@ export async function syncMapHealthHud(): Promise<void> {
       await syncOnce();
     } while (syncAgain);
   } catch (error) {
-    console.warn("Monster Codex: local map health HUD could not be synchronized.", error);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("Monster Codex: local map health HUD could not be synchronized.", error);
+    if (message !== lastSyncError) {
+      lastSyncError = message;
+      void OBR.notification.show("Monster Codex HUD: " + message, "ERROR").catch(() => undefined);
+    }
   } finally {
+    if (!lastSyncError) lastSyncError = "";
     syncing = false;
   }
 }
