@@ -179,7 +179,7 @@ function stateLabel(current: number, maximum: number, lang: "pt" | "es" | "en"):
   const state = current <= 0 || percentage <= 0.25 ? "critical" : percentage <= 0.55 ? "wounded" : "healthy";
   const labels = {
     pt: { healthy: "ILESO", wounded: "FERIDO", critical: "CRÍTICO" },
-    es: { healthy: "ILESО", wounded: "HERIDO", critical: "CRÍTICO" },
+    es: { healthy: "ILESO", wounded: "HERIDO", critical: "CRÍTICO" },
     en: { healthy: "UNHARMED", wounded: "WOUNDED", critical: "CRITICAL" }
   };
   return labels[lang][state];
@@ -228,8 +228,9 @@ function dataUrl(svg: string): string {
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 function signature(value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", width: number, settings: HudSettings): string {
+  const healthState = mode === "full" ? value.current + "/" + value.maximum : stateLabel(value.current, value.maximum, lang);
   return [
-    HUD_VERSION, mode, lang, value.creature.name, value.element, value.current, value.maximum,
+    HUD_VERSION, mode, lang, value.creature.name, value.element, healthState,
     Math.round(width), settings.followMovement ? 1 : 0, settings.followVisibility ? 1 : 0,
     settings.deleteWithToken ? 1 : 0
   ].join("|");
@@ -258,7 +259,7 @@ async function imageGeometry(bounds: Bounds): Promise<{ width: number; height: n
   } catch { /* retain a safe fallback */ }
   return { width, height, center, dpi: SVG_WIDTH * sceneDpi / width };
 }
-function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): void {
+async function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): Promise<void> {
   const sig = signature(value, mode, lang, geometry.width, settings);
   const item = buildImage(
     { width: SVG_WIDTH, height: SVG_HEIGHT, mime: "image/svg+xml", url: dataUrl(imageSvg(value, mode, lang)) },
@@ -274,7 +275,7 @@ function buildLocalHud(token: SceneItemLike, value: HudValue, mode: "full" | "st
     .metadata(metadataFor(token.id, sig))
     .build();
   (item as unknown as { disableAttachmentBehavior?: string[] }).disableAttachmentBehavior = disabledAttachmentBehaviors(settings);
-  void OBR.scene.local.addItems([item]);
+  await OBR.scene.local.addItems([item]);
 }
 async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, value: HudValue, mode: "full" | "status", lang: "pt" | "es" | "en", settings: HudSettings, geometry: { width: number; height: number; center: Point; dpi: number }): Promise<void> {
   const sig = signature(value, mode, lang, geometry.width, settings);
@@ -367,7 +368,7 @@ async function syncOnce(): Promise<void> {
     const geometry = await imageGeometry(bounds);
     const existing = remainingByToken.get(token.id);
     if (existing) await updateLocalHud(existing, token, value, mode, lang, settings, geometry);
-    else buildLocalHud(token, value, mode, lang, settings, geometry);
+    else await buildLocalHud(token, value, mode, lang, settings, geometry);
   }
 }
 
