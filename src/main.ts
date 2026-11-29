@@ -1,25 +1,26 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { renderEncounterManager, renderEncounterInstancePage } from "./encounters";
-import { renderCombatPanel } from "./combat";
+import { renderMapTokenPopover, renderMapCombatBoard, setupMapCombatAction } from "./map-views";
+import { setupMapHealthHud, syncMapHealthHud } from "./map-hud";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle";
 type Attribute = { id: string; label: string; value: string };
-type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean };
+type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth: boolean };
 type Ability = { id: string; name: string; description: string; mode: "info" | "manual" | "resource"; resourceId: string; cost: number };
 type Phase = { id: string; name: string; description: string };
-type SheetPreset = "codex" | "field" | "minimal";
-type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; phases: Phase[]; sheetPreset: SheetPreset; createdAt: number };
+type ElementTheme = "blood" | "death" | "knowledge" | "energy";
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; phases: Phase[]; createdAt: number };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
 const META_KEY = EXTENSION_ID + "/instance";
-const CONTEXT_ID = EXTENSION_ID + "/access-sheet";
+const CONTEXT_ID = EXTENSION_ID + "/quick-controls";
 
 const copy: Record<Language, Record<string, string>> = {
   pt: {
@@ -53,7 +54,7 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"Remover o registro de {name}? Esta ação não pode ser desfeita.", readSheet:"A ficha individual salva as alterações somente neste token.",
     combat:"Combate", sheetAppearance:"Aparência da ficha", presetCodex:"Códice", presetField:"Caderno de campo", presetMinimal:"Minimalista",
     abilityMode:"Execução da habilidade", abilityInfo:"Informativa / passiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Custo",
-    phases:"Fases e transformações", phaseHelp:"Fases controladas manualmente pelo Mestre. Nenhuma mudança automática será aplicada.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", currentPhase:"Fase atual"
+    phases:"Fases e transformações", phaseHelp:"Fases controladas manualmente pelo Mestre. Nenhuma mudança automática será aplicada.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", currentPhase:"Fase atual", element:"Elemento", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", portrait:"Retrato da criatura", chooseImage:"Escolher imagem", removeImage:"Remover imagem", imageHelp:"Escolha uma imagem disponível nos assets do Owlbear.", editorIdentity:"Identidade", editorBuild:"Estrutura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Exibir como vida no mapa", quickControls:"Controles rápidos"
   },
   es: {
     navLibrary:"Biblioteca", navEncounters:"Encuentros", overline:"CUADERNO DE CAMPO · ARCHIVO DEL DIRECTOR", subtitle:"COMPENDIO DE CRIATURAS", edition:"EDICIÓN", volume:"VOLUMEN I",
@@ -86,7 +87,7 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"¿Eliminar el registro de {name}? Esta acción no se puede deshacer.", readSheet:"La ficha individual guarda los cambios solamente en este token.",
     combat:"Combate", sheetAppearance:"Apariencia de la ficha", presetCodex:"Códice", presetField:"Cuaderno de campo", presetMinimal:"Minimalista",
     abilityMode:"Ejecución de la habilidad", abilityInfo:"Informativa / pasiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Coste",
-    phases:"Fases y transformaciones", phaseHelp:"Fases controladas manualmente por el Director. No se aplicarán cambios automáticos.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", currentPhase:"Fase actual"
+    phases:"Fases y transformaciones", phaseHelp:"Fases controladas manualmente por el Director. No se aplicarán cambios automáticos.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", currentPhase:"Fase actual", element:"Elemento", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", portrait:"Retrato de la criatura", chooseImage:"Elegir imagen", removeImage:"Quitar imagen", imageHelp:"Elige una imagen disponible en los assets de Owlbear.", editorIdentity:"Identidad", editorBuild:"Estructura", editorAbilities:"Habilidades", editorPhases:"Fases", healthDisplay:"Mostrar como vida en el mapa", quickControls:"Controles rápidos"
   },
   en: {
     navLibrary:"Library", navEncounters:"Encounters", overline:"FIELD JOURNAL · GAME MASTER ARCHIVE", subtitle:"CREATURE COMPENDIUM", edition:"EDITION", volume:"VOLUME I",
@@ -119,7 +120,7 @@ const copy: Record<Language, Record<string, string>> = {
     deleteConfirm:"Remove the {name} record? This action cannot be undone.", readSheet:"The individual sheet saves changes only to this token.",
     combat:"Combat", sheetAppearance:"Sheet appearance", presetCodex:"Codex", presetField:"Field journal", presetMinimal:"Minimal",
     abilityMode:"Ability execution", abilityInfo:"Informational / passive", abilityManual:"Record manual use", abilityResource:"Spend a resource", abilityResourceSelect:"Resource used", abilityCost:"Cost",
-    phases:"Phases and transformations", phaseHelp:"Phases are controlled manually by the Game Master. No automatic transitions will be applied.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", currentPhase:"Current phase"
+    phases:"Phases and transformations", phaseHelp:"Phases are controlled manually by the Game Master. No automatic transitions will be applied.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", currentPhase:"Current phase", element:"Element", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", portrait:"Creature portrait", chooseImage:"Choose image", removeImage:"Remove image", imageHelp:"Choose an image already available in Owlbear assets.", editorIdentity:"Identity", editorBuild:"Structure", editorAbilities:"Abilities", editorPhases:"Phases", healthDisplay:"Display as map health", quickControls:"Quick controls"
   }
 };
 
@@ -131,6 +132,7 @@ let draftAttributes: Attribute[] = [];
 let draftResources: Resource[] = [];
 let draftAbilities: Ability[] = [];
 let draftPhases: Phase[] = [];
+let draftImageUrl = "";
 
 function tr(key: string): string { return copy[lang][key] || copy.pt[key] || key; }
 function createId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
@@ -143,6 +145,20 @@ function esc(value: string): string {
 function num(value: unknown): number { const n = Number(value); return Number.isFinite(n) ? Math.max(0, n) : 0; }
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
 function kind(value: unknown): ResourceKind { return value === "number" || value === "text" || value === "toggle" ? value : "bar"; }
+function elementTheme(value: unknown, legacy?: unknown): ElementTheme {
+  if (value === "blood" || value === "death" || value === "knowledge" || value === "energy") return value;
+  if (legacy === "field") return "blood";
+  if (legacy === "minimal") return "death";
+  return "knowledge";
+}
+function elementSymbol(value: ElementTheme): string {
+  return value === "blood" ? "✹" : value === "death" ? "◒" : value === "energy" ? "ϟ" : "◉";
+}
+function portraitMarkup(c: Pick<Creature, "name" | "imageUrl" | "element">, className = "entry-portrait"): string {
+  return c.imageUrl
+    ? '<img class="' + className + '" src="' + esc(c.imageUrl) + '" alt="' + esc(c.name) + '"/>'
+    : '<div class="' + className + ' element-portrait element-' + c.element + '">' + elementSymbol(c.element) + '</div>';
+}
 
 function normalizeCreature(value: unknown): Creature | null {
   if (typeof value !== "object" || value === null) return null;
@@ -159,9 +175,16 @@ function normalizeCreature(value: unknown): Creature | null {
       id:text(x.id) || createId(), name:text(x.name), kind:resourceKind, current,
       maximum:num(x.maximum),
       value:text(x.value) || (resourceKind === "number" && x.value === undefined ? String(current) : ""),
-      enabled:typeof x.enabled === "boolean" ? x.enabled : false
+      enabled:typeof x.enabled === "boolean" ? x.enabled : false,
+      isHealth:typeof x.isHealth === "boolean" ? x.isHealth : false
     };
   }).filter(function (v) { return Boolean(v.name); }) : [];
+  if (!resources.some(function (resource) { return resource.isHealth; })) {
+    const health = resources.find(function (resource) {
+      return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim());
+    }) || resources.find(function (resource) { return resource.kind === "bar"; });
+    if (health) health.isHealth = true;
+  }
   const abilities: Ability[] = Array.isArray(row.abilities) ? row.abilities.map(function (v) {
     const x = (v || {}) as Record<string, unknown>;
     const mode: Ability["mode"] = x.mode === "manual" || x.mode === "resource" ? x.mode : "info";
@@ -169,9 +192,8 @@ function normalizeCreature(value: unknown): Creature | null {
   }).filter(function (v) { return Boolean(v.name); }) : [];
   return {
     id:text(row.id) || createId(), name:text(row.name), system:text(row.system), category:text(row.category),
-    description:text(row.description), attributes, resources, abilities,
+    description:text(row.description), imageUrl:text(row.imageUrl), element:elementTheme(row.element, row.sheetPreset), attributes, resources, abilities,
     phases:Array.isArray(row.phases) ? row.phases.map(function (v) { const x = (v || {}) as Record<string, unknown>; return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description) }; }).filter(function (v) { return Boolean(v.name); }) : [],
-    sheetPreset:row.sheetPreset === "field" || row.sheetPreset === "minimal" ? row.sheetPreset : "codex",
     createdAt:typeof row.createdAt === "number" ? row.createdAt : Date.now()
   };
 }
