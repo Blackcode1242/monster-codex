@@ -425,17 +425,17 @@ function openSheet(id: string): void {
   if (!c || !dialog || !body) return;
   document.querySelector<HTMLElement>("#sheet-title")!.textContent = c.name;
   document.querySelector<HTMLElement>("#sheet-subtitle")!.textContent = [c.system, c.category].filter(Boolean).join(" · ") || tr("unknownSystem");
-  let markup = c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : "";
-  if (c.attributes.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr("attributes") + '</h3></div><div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value || "—") + '</strong></div>'; }).join("") + '</div></section>';
-  if (c.resources.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr("resources") + '</h3></div><div class="sheet-resource-list">' + c.resources.map(function (r) {
+  let markup = '<header class="sheet-hero element-' + c.element + '">' + portraitMarkup(c, "sheet-hero-portrait") + '<div><span class="element-name">' + tr(c.element) + '</span><h2>' + esc(c.name) + '</h2><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>';
+  if (c.description) markup += '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>';
+  if (c.attributes.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div><div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value || "—") + '</strong></div>'; }).join("") + '</div></section>';
+  if (c.resources.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("resources") + '</h3></div><div class="sheet-resource-list">' + c.resources.map(function (r) {
     const summary = showResource(r, { current:r.current, maximum:r.maximum, value:r.value, enabled:r.enabled });
-    const percent = r.kind === "bar" && r.maximum > 0 ? Math.min(100, Math.round(r.current / r.maximum * 100)) : 0;
-    return '<div class="sheet-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + esc(summary) + '</span></div>' + (r.kind === "bar" ? '<div class="resource-track"><span style="width:' + percent + '%"></span></div>' : '') + '</div>';
+    const value = r.kind === "bar" && r.maximum > 0 ? Math.min(100, Math.round(r.current / r.maximum * 100)) : 0;
+    return '<div class="sheet-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + esc(summary) + '</span></div>' + (r.kind === "bar" ? '<div class="resource-track element-track"><span style="width:' + value + '%"></span></div>' : '') + '</div>';
   }).join("") + '</div></section>';
-  if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
-  if (!markup) markup = '<div class="sheet-empty">' + tr("emptyText") + '</div>';
-  if (c.phases.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr("phases") + '</h3></div><div class="sheet-ability-list">' + c.phases.map(function (phase) { return '<article class="sheet-ability"><h4>' + esc(phase.name) + '</h4><p>' + esc(phase.description || "—") + '</p></article>'; }).join("") + '</div></section>';
-  body.dataset.preset = c.sheetPreset || "codex";
+  if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
+  if (c.phases.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("phases") + '</h3></div><div class="sheet-ability-list">' + c.phases.map(function (phase) { return '<article class="sheet-ability"><h4>' + esc(phase.name) + '</h4><p>' + esc(phase.description || "—") + '</p></article>'; }).join("") + '</div></section>';
+  body.dataset.element = c.element;
   body.innerHTML = markup;
   document.querySelector<HTMLButtonElement>("#sheet-edit")!.onclick = function () { dialog.close(); openEditor(c); };
   document.querySelector<HTMLButtonElement>("#sheet-link")!.onclick = function () { void linkSelectedToken(c); };
@@ -443,6 +443,7 @@ function openSheet(id: string): void {
   document.querySelector<HTMLButtonElement>("#sheet-close-bottom")!.onclick = function () { dialog.close(); };
   if (!dialog.open) dialog.showModal();
 }
+
 
 function initialState(c: Creature): Record<string, ResourceState> {
   const result: Record<string, ResourceState> = {};
@@ -498,23 +499,24 @@ async function setupContextMenu(): Promise<void> {
 function renderInstance(linked: LinkedInstance, editable: boolean): string {
   const c = linked.template;
   const activePhase = c.phases.find(function (phase) { return phase.id === linked.phaseId; }) || c.phases[0];
-  const phaseMarkup = c.phases.length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr("currentPhase") + (editable ? '<select id="instance-phase">' + c.phases.map(function (phase) { return '<option value="' + esc(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + esc(phase.name) + '</option>'; }).join("") + '</select>' : '<strong>' + esc(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + esc(activePhase.description) + '</p>' : "") + '</section>' : "";
+  const phaseMarkup = c.phases.length ? '<section class="phase-current"><label class="field-label">' + tr("currentPhase") + (editable ? '<select id="instance-phase">' + c.phases.map(function (phase) { return '<option value="' + esc(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + esc(phase.name) + '</option>'; }).join("") + '</select>' : '<strong>' + esc(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + esc(activePhase.description) + '</p>' : "") + '</section>' : "";
   let resourceMarkup = "";
   if (!c.resources.length) resourceMarkup = '<p class="collection-empty">' + tr("noResourcesInstance") + '</p>';
   c.resources.forEach(function (r) {
-    const s = stateFor(linked, r);
+    const state = stateFor(linked, r);
     let controls = "";
-    if (!editable) controls = '<div class="instance-read-value">' + esc(showResource(r, s)) + '</div>';
-    else if (r.kind === "bar") controls = '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + s.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + s.maximum + '"/></label></div>';
-    else if (r.kind === "number") controls = '<input class="instance-text-control" type="number" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(s.value) + '"/>';
-    else if (r.kind === "text") controls = '<input class="instance-text-control" type="text" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(s.value) + '"/>';
-    else controls = '<label class="instance-toggle"><input type="checkbox" data-resource-id="' + esc(r.id) + '" data-field="enabled" ' + (s.enabled ? "checked" : "") + '/><span>' + (s.enabled ? tr("on") : tr("off")) + '</span></label>';
+    if (!editable) controls = '<div class="instance-read-value">' + esc(showResource(r, state)) + '</div>';
+    else if (r.kind === "bar") controls = '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>';
+    else if (r.kind === "number") controls = '<input class="instance-text-control" type="number" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
+    else if (r.kind === "text") controls = '<input class="instance-text-control" type="text" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
+    else controls = '<label class="instance-toggle"><input type="checkbox" data-resource-id="' + esc(r.id) + '" data-field="enabled" ' + (state.enabled ? "checked" : "") + '/><span>' + (state.enabled ? tr("on") : tr("off")) + '</span></label>';
     resourceMarkup += '<div class="instance-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong></div>' + controls + '</div>';
   });
-  let attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
-  let abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
-  return '<main class="instance-shell" data-preset="' + esc(c.sheetPreset || "codex") + '"><header class="instance-header"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/></svg></div><div class="instance-heading"><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
+  const attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
+  const abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
+  return '<main class="instance-shell element-' + c.element + '" data-element="' + c.element + '"><header class="instance-header">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
+
 
 async function openInstancePage(itemId: string): Promise<void> {
   const app = document.querySelector<HTMLDivElement>("#app");
