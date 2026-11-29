@@ -457,23 +457,23 @@ function renderEditorCollections(): void {
     });
   });
 
-  document.querySelector("#add-attribute")?.addEventListener("click", () => {
+  document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = () => {
     draftAttributes.push({ id: createId(), label: "", value: "" });
     renderEditorCollections();
     document.querySelector<HTMLInputElement>('[data-attribute-field="label"][data-index="' + (draftAttributes.length - 1) + '"]')?.focus();
-  });
+  };
 
-  document.querySelector("#add-resource")?.addEventListener("click", () => {
+  document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = () => {
     draftResources.push({ id: createId(), name: "", current: 0, maximum: 0 });
     renderEditorCollections();
     document.querySelector<HTMLInputElement>('[data-resource-field="name"][data-index="' + (draftResources.length - 1) + '"]')?.focus();
-  });
+  };
 
-  document.querySelector("#add-ability")?.addEventListener("click", () => {
+  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = () => {
     draftAbilities.push({ id: createId(), name: "", description: "" });
     renderEditorCollections();
     document.querySelector<HTMLInputElement>('[data-ability-field="name"][data-index="' + (draftAbilities.length - 1) + '"]')?.focus();
-  });
+  };
 }
 
 function saveEditor(): void {
