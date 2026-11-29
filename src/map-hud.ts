@@ -84,10 +84,55 @@ let syncAgain = false;
 let subscribed = false;
 let syncTimer: number | undefined;
 let lastSyncError = "";
+let syncOperation = "Inicialização";
 
 function asObject(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
 }
+function describeUnknownError(error: unknown): string {
+  const seen = new WeakSet<object>();
+  const normalize = (value: unknown, depth = 0): unknown => {
+    if (value === null || value === undefined) return value ?? null;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+    if (typeof value === "bigint") return String(value);
+    if (typeof value === "function") return "[function]";
+    if (typeof value !== "object") return String(value);
+    if (seen.has(value)) return "[circular]";
+    if (depth > 4) return "[nested object]";
+    seen.add(value);
+    if (value instanceof Error) {
+      const result: Record<string, unknown> = {
+        name: value.name,
+        message: value.message
+      };
+      const cause = (value as Error & { cause?: unknown }).cause;
+      if (cause !== undefined) result.cause = normalize(cause, depth + 1);
+      for (const key of Object.getOwnPropertyNames(value)) {
+        if (!(key in result)) {
+          try { result[key] = normalize((value as unknown as Record<string, unknown>)[key], depth + 1); }
+          catch { result[key] = "[unreadable]"; }
+        }
+      }
+      return result;
+    }
+    if (Array.isArray(value)) return value.map((entry) => normalize(entry, depth + 1));
+    const result: Record<string, unknown> = {};
+    for (const key of Object.getOwnPropertyNames(value)) {
+      try { result[key] = normalize((value as Record<string, unknown>)[key], depth + 1); }
+      catch { result[key] = "[unreadable]"; }
+    }
+    if (Object.keys(result).length === 0) {
+      result.type = Object.prototype.toString.call(value);
+    }
+    return result;
+  };
+  try {
+    return JSON.stringify(normalize(error), null, 0) || String(error);
+  } catch {
+    return String(error);
+  }
+}
+
 function numeric(value: unknown, fallback = 0): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.max(0, parsed) : fallback;
@@ -331,7 +376,9 @@ async function updateLocalHud(existing: SceneItemLike, token: SceneItemLike, val
   });
 }
 async function syncOnce(): Promise<void> {
+  syncOperation = "Verificando se a cena está pronta";
   if (!OBR.isReady || !(await OBR.scene.isReady())) return;
+  syncOperation = "Lendo tokens, metadados, itens locais e papel do jogador";
   const [itemsRaw, sceneMetadata, roomMetadata, localRaw, role] = await Promise.all([
     OBR.scene.items.getItems(),
     OBR.scene.getMetadata(),
@@ -378,9 +425,13 @@ async function syncOnce(): Promise<void> {
     }
     if (group.length > 1) removeIds.push(...group.slice(1).map((item) => item.id));
   }
-  if (removeIds.length) await OBR.scene.local.deleteItems(Array.from(new Set(removeIds)));
+  if (removeIds.length) {
+    syncOperation = "Removendo HUDs antigos ou duplicados";
+    await OBR.scene.local.deleteItems(Array.from(new Set(removeIds)));
+  }
 
   if (!canShow) return;
+  syncOperation = "Consultando HUDs locais existentes";
   const remainingRaw = await OBR.scene.local.getItems();
   const remaining = remainingRaw as unknown as SceneItemLike[];
   const remainingByToken = new Map<string, SceneItemLike>();
@@ -392,13 +443,20 @@ async function syncOnce(): Promise<void> {
   for (const token of tokens) {
     const value = resolveHud(token, sceneData);
     if (!value) continue;
+    const tokenName = String((token as unknown as { name?: string }).name || token.id);
     const mode = role === "GM" ? "full" : "status";
+    syncOperation = "Calculando posição do HUD para " + tokenName;
     const boundsRaw = await OBR.scene.items.getItemBounds([token.id]);
     const bounds = boundsRaw as Bounds;
     const geometry = await imageGeometry(bounds);
     const existing = remainingByToken.get(token.id);
-    if (existing) await updateLocalHud(existing, token, value, mode, lang, settings, geometry);
-    else await buildLocalHud(token, value, mode, lang, settings, geometry);
+    if (existing) {
+      syncOperation = "Atualizando imagem do HUD para " + tokenName;
+      await updateLocalHud(existing, token, value, mode, lang, settings, geometry);
+    } else {
+      syncOperation = "Gerando PNG e criando HUD local para " + tokenName;
+      await buildLocalHud(token, value, mode, lang, settings, geometry);
+    }
   }
 }
 
@@ -411,12 +469,21 @@ export async function syncMapHealthHud(): Promise<void> {
       await syncOnce();
     } while (syncAgain);
     lastSyncError = "";
+    syncOperation = "Aguardando mudanças";
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("Monster Codex: local map health HUD could not be synchronized.", error);
+    const details = describeUnknownError(error);
+    const message = syncOperation + " — " + details;
+    console.error("Monster Codex: local map health HUD could not be synchronized.", {
+      operation: syncOperation,
+      error,
+      details
+    });
     if (message !== lastSyncError) {
       lastSyncError = message;
-      void OBR.notification.show("Monster Codex HUD: " + message, "ERROR").catch(() => undefined);
+      const notificationText = "Monster Codex HUD · " + message.slice(0, 650);
+      void OBR.notification.show(notificationText, "ERROR").catch((notificationError) => {
+        console.error("Monster Codex: could not show HUD error notification.", notificationError);
+      });
     }
   } finally {
     syncing = false;
