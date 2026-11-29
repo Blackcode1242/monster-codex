@@ -1,4 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
+import { barMarkup } from "./ui";
 
 export type CreatureRecord = {
   id: string;
@@ -635,7 +636,8 @@ export async function renderEncounterInstancePage(
       } else {
         control = '<input class="instance-text-control" type="' + (resource.kind === "number" ? "number" : "text") + '" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="value" value="' + escapeHtml(state.value) + '"/>';
       }
-      resourceMarkup += '<div class="instance-resource"><div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>' + control + '</div>';
+      const preview = resource.kind === "bar" ? barMarkup(resource.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>';
+      resourceMarkup += '<div class="instance-resource' + (resource.kind === "bar" ? " is-bar" : "") + '">' + preview + control + '</div>';
     });
 
     const attributes = creature.attributes.length

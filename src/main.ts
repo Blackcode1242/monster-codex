@@ -1,7 +1,9 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
+import "./theme.css";
 import { renderEncounterManager, renderEncounterInstancePage } from "./encounters";
-import { renderMapTokenPopover, renderMapCombatBoard, setupMapCombatAction } from "./map-views";
+import { renderMapTokenPopover, removeLegacyCombatPanel } from "./map-views";
+import { barMarkup, symbolFor } from "./ui";
 import { setupMapHealthHud, syncMapHealthHud } from "./map-hud";
 
 type Language = "pt" | "es" | "en";
@@ -15,7 +17,7 @@ type Creature = { id: string; name: string; system: string; category: string; de
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.5.1";
+const VERSION = "0.6.0";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -134,7 +136,36 @@ let draftAbilities: Ability[] = [];
 let draftPhases: Phase[] = [];
 let draftImageUrl = "";
 
-function tr(key: string): string { return copy[lang][key] || copy.pt[key] || key; }
+const extra: Record<Language, Record<string, string>> = {
+  pt: {
+    portraitFromToken:"Usar token selecionado", portraitFromUrl:"Colar link da imagem", portraitApply:"Usar",
+    portraitNeedsObr:"Abra a extensão dentro de uma sala do Owlbear para escolher imagens dos seus recursos.",
+    portraitPicked:"Retrato definido.", portraitCancelled:"Nenhuma imagem foi escolhida.",
+    portraitPickFail:"O seletor do Owlbear não respondeu. Tente \"Usar token selecionado\" ou cole o link da imagem.",
+    portraitNoToken:"Selecione no mapa um token que tenha imagem e tente de novo.", portraitBadUrl:"Cole um link que comece com https://",
+    chosenElement:"Elemento da criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statPhases:"Fases",
+    libraryKicker:"BESTIÁRIO DO MESTRE", openSheet:"Abrir ficha", vitality:"Vitalidade"
+  },
+  es: {
+    portraitFromToken:"Usar token seleccionado", portraitFromUrl:"Pegar enlace de imagen", portraitApply:"Usar",
+    portraitNeedsObr:"Abre la extensión dentro de una sala de Owlbear para elegir imágenes de tus recursos.",
+    portraitPicked:"Retrato definido.", portraitCancelled:"No se eligió ninguna imagen.",
+    portraitPickFail:"El selector de Owlbear no respondió. Prueba \"Usar token seleccionado\" o pega el enlace de la imagen.",
+    portraitNoToken:"Selecciona en el mapa un token con imagen e inténtalo de nuevo.", portraitBadUrl:"Pega un enlace que empiece con https://",
+    chosenElement:"Elemento de la criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statPhases:"Fases",
+    libraryKicker:"BESTIARIO DEL DIRECTOR", openSheet:"Abrir ficha", vitality:"Vitalidad"
+  },
+  en: {
+    portraitFromToken:"Use selected token", portraitFromUrl:"Paste image link", portraitApply:"Use",
+    portraitNeedsObr:"Open the extension inside an Owlbear room to pick images from your assets.",
+    portraitPicked:"Portrait set.", portraitCancelled:"No image was chosen.",
+    portraitPickFail:"The Owlbear picker did not respond. Try \"Use selected token\" or paste the image link.",
+    portraitNoToken:"Select a token with an image on the map and try again.", portraitBadUrl:"Paste a link starting with https://",
+    chosenElement:"Creature element", statAttributes:"Attributes", statResources:"Resources", statAbilities:"Abilities", statPhases:"Phases",
+    libraryKicker:"GAME MASTER BESTIARY", openSheet:"Open sheet", vitality:"Vitality"
+  }
+};
+function tr(key: string): string { return copy[lang][key] || extra[lang][key] || copy.pt[key] || extra.pt[key] || key; }
 function createId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
 function esc(value: string): string {
   return value.replace(/[&<>"']/g, function (c) {
@@ -151,9 +182,7 @@ function elementTheme(value: unknown, legacy?: unknown): ElementTheme {
   if (legacy === "minimal") return "death";
   return "knowledge";
 }
-function elementSymbol(value: ElementTheme): string {
-  return value === "blood" ? "✹" : value === "death" ? "◒" : value === "energy" ? "ϟ" : "◉";
-}
+function elementSymbol(value: ElementTheme): string { return symbolFor(value); }
 function portraitMarkup(c: Pick<Creature, "name" | "imageUrl" | "element">, className = "entry-portrait"): string {
   return c.imageUrl
     ? '<img class="' + className + '" src="' + esc(c.imageUrl) + '" alt="' + esc(c.name) + '"/>'
@@ -228,15 +257,16 @@ function render(): void {
   let rows = "";
   visible.forEach(function (c) {
     const count = c.attributes.length + c.resources.length + c.abilities.length;
-    rows += '<article class="creature-entry element-' + c.element + '" data-element="' + c.element + '">' + portraitMarkup(c) + '<div class="entry-copy"><div class="entry-title-line"><h3>' + esc(c.name) + '</h3>' + (c.category ? '<span class="entry-category">' + esc(c.category) + '</span>' : "") + '</div><p class="entry-meta">' + esc(c.system || tr("unknownSystem")) + (c.category ? ' · ' + esc(c.category) : "") + '</p>' + (c.description ? '<p class="creature-description">' + esc(c.description) + '</p>' : "") + '<div class="entry-footnote">' + count + ' ' + (count === 1 ? tr("detailOne") : tr("detailMany")) + '</div></div><div class="entry-actions"><button class="text-action open-sheet" data-id="' + esc(c.id) + '" type="button">' + tr("sheet") + ' ↗</button><button class="small-icon edit" data-id="' + esc(c.id) + '" type="button" title="' + tr("edit") + '">✎</button><button class="small-icon delete" data-id="' + esc(c.id) + '" type="button" title="' + tr("del") + '">×</button></div></article>';
+    const chip = function (glyph: string, label: string, n: number): string { return n ? '<span class="stat-chip" title="' + esc(label) + '"><i>' + glyph + '</i>' + n + '</span>' : ""; };
+    rows += '<article class="creature-card element-' + c.element + '" data-element="' + c.element + '"><div class="card-art">' + portraitMarkup(c, "card-portrait") + '<span class="card-element"><i>' + elementSymbol(c.element) + '</i>' + esc(tr(c.element)) + '</span></div><div class="card-body"><h3>' + esc(c.name) + '</h3><p class="card-meta">' + esc([c.system || tr("unknownSystem"), c.category].filter(Boolean).join(" · ")) + '</p>' + (c.description ? '<p class="card-description">' + esc(c.description) + '</p>' : "") + '<div class="card-stats">' + chip("❖", tr("statAttributes"), c.attributes.length) + chip("▰", tr("statResources"), c.resources.length) + chip("✧", tr("statAbilities"), c.abilities.length) + chip("◐", tr("statPhases"), c.phases.length) + '</div></div><div class="card-actions"><button class="card-open open-sheet" data-id="' + esc(c.id) + '" type="button">' + tr("openSheet") + ' <span>↗</span></button><button class="small-icon edit" data-id="' + esc(c.id) + '" type="button" title="' + tr("edit") + '">✎</button><button class="small-icon delete" data-id="' + esc(c.id) + '" type="button" title="' + tr("del") + '">×</button></div></article>';
   });
   const empty = visible.length ? rows : (searchTerm || selectedCategory !== "Todas"
     ? '<div class="empty-state"><div class="empty-mark">⌕</div><h3>' + tr("noneFound") + '</h3><p>' + tr("noMatch") + '</p></div>'
     : '<div class="empty-state"><div class="empty-mark">✧</div><h3>' + tr("emptyTitle") + '</h3><p>' + tr("emptyText") + '</p><button class="button button-primary" id="empty-new" type="button">＋ ' + tr("addFirst") + '</button></div>');
 
-  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><h1>Monster <span>Codex</span></h1></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
+  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><span class="brand-kicker">' + tr("libraryKicker") + '</span><h1>Monster <span>Codex</span></h1><p class="brand-sub">' + tr("subtitle") + '</p></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
   '<dialog id="creature-dialog" class="codex-dialog creature-editor-dialog"><form id="creature-form" method="dialog"><div class="dialog-head"><div><h2 id="dialog-title">' + tr("editorNew") + '</h2></div><button type="button" class="dialog-close" id="dialog-close">×</button></div><nav class="editor-tabs"><button type="button" class="editor-tab is-active" data-editor-tab="identity">' + tr("editorIdentity") + '</button><button type="button" class="editor-tab" data-editor-tab="build">' + tr("editorBuild") + '</button><button type="button" class="editor-tab" data-editor-tab="abilities">' + tr("editorAbilities") + '</button><button type="button" class="editor-tab" data-editor-tab="phases">' + tr("editorPhases") + '</button></nav><div class="editor-scroll"><input type="hidden" id="creature-id"/>' +
-  '<section class="editor-panel is-active" data-editor-panel="identity"><div class="identity-editor-grid"><div class="portrait-editor"><div id="creature-portrait-preview" class="portrait-preview"><span>✧</span></div><strong>' + tr("portrait") + '</strong><p>' + tr("imageHelp") + '</p><button type="button" class="button button-quiet" id="choose-image">' + tr("chooseImage") + '</button><button type="button" class="text-action" id="remove-image">' + tr("removeImage") + '</button></div><div class="identity-fields"><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="4" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label><label class="field-label">' + tr("element") + '<select id="creature-element"><option value="blood">' + tr("blood") + '</option><option value="death">' + tr("death") + '</option><option value="knowledge">' + tr("knowledge") + '</option><option value="energy">' + tr("energy") + '</option></select></label></div></div></section>' +
+  '<section class="editor-panel is-active" data-editor-panel="identity"><div class="identity-editor-grid"><div class="portrait-editor"><div id="creature-portrait-preview" class="portrait-preview"><span>✧</span></div><strong>' + tr("portrait") + '</strong><p>' + tr("imageHelp") + '</p><div class="portrait-actions"><button type="button" class="button button-quiet" id="choose-image">' + tr("chooseImage") + '</button><button type="button" class="button button-quiet" id="image-from-token">' + tr("portraitFromToken") + '</button><button type="button" class="button button-quiet" id="image-from-url">' + tr("portraitFromUrl") + '</button><button type="button" class="text-action" id="remove-image">' + tr("removeImage") + '</button></div><div class="portrait-url-row" id="portrait-url-row" hidden><input id="portrait-url" type="url" placeholder="https://..."/><button type="button" class="button button-primary" id="portrait-url-apply">' + tr("portraitApply") + '</button></div><p class="portrait-status" id="portrait-status" role="status"></p></div><div class="identity-fields"><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="4" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label><div class="field-label element-field"><span>' + tr("element") + '</span><input type="hidden" id="creature-element" value="knowledge"/><div class="element-picker" id="element-picker">' + (["blood", "death", "knowledge", "energy"] as ElementTheme[]).map(function (el) { return '<button type="button" class="element-choice element-' + el + '" data-element-choice="' + el + '"><i>' + elementSymbol(el) + '</i><b>' + tr(el) + '</b></button>'; }).join("") + '</div></div></div></div></section>' +
   '<section class="editor-panel" data-editor-panel="build"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("attributes") + '</h3><p>' + tr("attrHelp") + '</p></div><button type="button" class="add-row" id="add-attribute">＋ ' + tr("add") + '</button></div><div id="attributes-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("resources") + '</h3><p>' + tr("resourceHelp") + '</p></div><button type="button" class="add-row" id="add-resource">＋ ' + tr("add") + '</button></div><div id="resources-editor" class="collection-editor"></div></section></section>' +
   '<section class="editor-panel" data-editor-panel="abilities"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section></section>' +
   '<section class="editor-panel" data-editor-panel="phases"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("phases") + '</h3><p>' + tr("phaseHelp") + '</p></div><button type="button" class="add-row" id="add-phase">＋ ' + tr("addPhase") + '</button></div><div id="phases-editor" class="collection-editor"></div></section></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
@@ -248,7 +278,7 @@ function render(): void {
 function bindMain(): void {
   document.querySelector<HTMLSelectElement>("#language-select")?.addEventListener("change", function (event) {
     const value = (event.target as HTMLSelectElement).value;
-    if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); void setupMapCombatAction(lang); }
+    if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); }
   });
   document.querySelector("#show-encounters")?.addEventListener("click", function () { void renderEncounterManager(creatures, lang, function () { render(); }); });
   document.querySelectorAll<HTMLButtonElement>("[data-editor-tab]").forEach(function (button) {
@@ -271,14 +301,55 @@ function bindMain(): void {
   document.querySelector("#empty-new")?.addEventListener("click", function () { openEditor(); });
   document.querySelector("#dialog-close")?.addEventListener("click", function () { dialog?.close(); });
   document.querySelector("#cancel")?.addEventListener("click", function () { dialog?.close(); });
+  function portraitNote(message: string, bad = false): void {
+    const note = document.querySelector<HTMLElement>("#portrait-status");
+    if (!note) return;
+    note.textContent = message; note.classList.toggle("is-error", bad);
+  }
+  function takePortrait(url: string): void {
+    draftImageUrl = url; renderPortraitPreview(); portraitNote(tr("portraitPicked"));
+  }
   document.querySelector("#choose-image")?.addEventListener("click", async function () {
+    if (!OBR.isReady) { portraitNote(tr("portraitNeedsObr"), true); return; }
+    portraitNote("");
     try {
-      const chosen = await OBR.assets.downloadImages(false, "", "CHARACTER");
-      const image = chosen[0];
-      if (!image || !image.image?.url) return;
-      draftImageUrl = image.image.url;
-      renderPortraitPreview();
-    } catch (error) { console.error("Monster Codex: image selection failed.", error); }
+      const chosen = await OBR.assets.downloadImages(false);
+      const image = chosen && chosen[0];
+      if (!image || !image.image || !image.image.url) { portraitNote(tr("portraitCancelled")); return; }
+      takePortrait(image.image.url);
+    } catch (error) {
+      console.error("Monster Codex: image selection failed.", error);
+      portraitNote(tr("portraitPickFail"), true);
+    }
+  });
+  document.querySelector("#image-from-token")?.addEventListener("click", async function () {
+    if (!OBR.isReady) { portraitNote(tr("portraitNeedsObr"), true); return; }
+    try {
+      const selection = await OBR.player.getSelection();
+      const items = selection && selection.length ? await OBR.scene.items.getItems(selection) : [];
+      const withImage = items.find(function (item) { return (item as unknown as { image?: { url?: string } }).image?.url; }) as unknown as { image: { url: string } } | undefined;
+      if (!withImage) { portraitNote(tr("portraitNoToken"), true); return; }
+      takePortrait(withImage.image.url);
+    } catch (error) { console.error("Monster Codex: token portrait failed.", error); portraitNote(tr("portraitNoToken"), true); }
+  });
+  document.querySelector("#image-from-url")?.addEventListener("click", function () {
+    const row = document.querySelector<HTMLElement>("#portrait-url-row");
+    if (row) { row.hidden = !row.hidden; if (!row.hidden) document.querySelector<HTMLInputElement>("#portrait-url")?.focus(); }
+  });
+  document.querySelector("#portrait-url-apply")?.addEventListener("click", function () {
+    const input = document.querySelector<HTMLInputElement>("#portrait-url");
+    const value = (input?.value || "").trim();
+    if (!/^https?:\/\//i.test(value)) { portraitNote(tr("portraitBadUrl"), true); return; }
+    takePortrait(value);
+    const row = document.querySelector<HTMLElement>("#portrait-url-row"); if (row) row.hidden = true;
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-element-choice]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const field = document.querySelector<HTMLInputElement>("#creature-element");
+      if (!field) return;
+      field.value = button.dataset.elementChoice || "knowledge";
+      field.dispatchEvent(new Event("change"));
+    });
   });
   document.querySelector("#remove-image")?.addEventListener("click", function () { draftImageUrl = ""; renderPortraitPreview(); });
   document.querySelector<HTMLSelectElement>("#creature-element")?.addEventListener("change", renderPortraitPreview);
@@ -311,6 +382,8 @@ function openEditor(creature?: Creature): void {
   document.querySelector<HTMLTextAreaElement>("#description")!.value = creature?.description || "";
   document.querySelector<HTMLSelectElement>("#creature-element")!.value = creature?.element || "knowledge";
   draftImageUrl = creature?.imageUrl || "";
+  const urlRow = document.querySelector<HTMLElement>("#portrait-url-row"); if (urlRow) urlRow.hidden = true;
+  const portraitStatus = document.querySelector<HTMLElement>("#portrait-status"); if (portraitStatus) portraitStatus.textContent = "";
   document.querySelector<HTMLElement>("#dialog-title")!.textContent = creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : [];
@@ -329,6 +402,7 @@ function renderPortraitPreview(): void {
   const name = document.querySelector<HTMLInputElement>("#name")?.value || "";
   const element = (document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme;
   host.className = "portrait-preview element-" + element;
+  document.querySelectorAll<HTMLElement>("[data-element-choice]").forEach(function (button) { button.classList.toggle("is-active", button.dataset.elementChoice === element); });
   host.innerHTML = draftImageUrl
     ? '<img src="' + esc(draftImageUrl) + '" alt="' + esc(name) + '"/>'
     : '<span>' + elementSymbol(element) + '</span>';
@@ -452,13 +526,14 @@ function openSheet(id: string): void {
   if (c.description) markup += '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>';
   if (c.attributes.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div><div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value || "—") + '</strong></div>'; }).join("") + '</div></section>';
   if (c.resources.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("resources") + '</h3></div><div class="sheet-resource-list">' + c.resources.map(function (r) {
+    if (r.kind === "bar") return '<div class="sheet-resource is-bar">' + barMarkup(r.name, r.current, r.maximum) + '</div>';
     const summary = showResource(r, { current:r.current, maximum:r.maximum, value:r.value, enabled:r.enabled });
-    const value = r.kind === "bar" && r.maximum > 0 ? Math.min(100, Math.round(r.current / r.maximum * 100)) : 0;
-    return '<div class="sheet-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + esc(summary) + '</span></div>' + (r.kind === "bar" ? '<div class="resource-track element-track"><span style="width:' + value + '%"></span></div>' : '') + '</div>';
+    return '<div class="sheet-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + esc(summary) + '</span></div></div>';
   }).join("") + '</div></section>';
   if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
   if (c.phases.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("phases") + '</h3></div><div class="sheet-ability-list">' + c.phases.map(function (phase) { return '<article class="sheet-ability"><h4>' + esc(phase.name) + '</h4><p>' + esc(phase.description || "—") + '</p></article>'; }).join("") + '</div></section>';
   body.dataset.element = c.element;
+  body.className = "sheet-body element-" + c.element;
   body.innerHTML = markup;
   document.querySelector<HTMLButtonElement>("#sheet-edit")!.onclick = function () { dialog.close(); openEditor(c); };
   document.querySelector<HTMLButtonElement>("#sheet-link")!.onclick = function () { void linkSelectedToken(c); };
@@ -499,7 +574,7 @@ function modalUrl(itemId: string): string {
   url.searchParams.set("mode", "instance"); url.searchParams.set("itemId", itemId);
   return url.toString();
 }
-function mapPageUrl(mode: "map-token" | "map-board", itemId?: string): string {
+function mapPageUrl(mode: "map-token", itemId?: string): string {
   const url = new URL(window.location.href);
   url.search = ""; url.hash = "";
   url.searchParams.set("mode", mode);
@@ -524,8 +599,8 @@ async function setupContextMenu(): Promise<void> {
         await OBR.popover.open({
           id:EXTENSION_ID + "/token-popover/" + token.id,
           url:mapPageUrl("map-token", token.id),
-          width:360,
-          height:560,
+          width:392,
+          height:660,
           anchorElementId:elementId,
           anchorOrigin:{ horizontal:"RIGHT", vertical:"CENTER" },
           transformOrigin:{ horizontal:"LEFT", vertical:"CENTER" },
@@ -550,7 +625,8 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
     else if (r.kind === "number") controls = '<input class="instance-text-control" type="number" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
     else if (r.kind === "text") controls = '<input class="instance-text-control" type="text" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
     else controls = '<label class="instance-toggle"><input type="checkbox" data-resource-id="' + esc(r.id) + '" data-field="enabled" ' + (state.enabled ? "checked" : "") + '/><span>' + (state.enabled ? tr("on") : tr("off")) + '</span></label>';
-    resourceMarkup += '<div class="instance-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong></div>' + controls + '</div>';
+    const preview = r.kind === "bar" ? barMarkup(r.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + esc(r.name) + '</strong></div>';
+    resourceMarkup += '<div class="instance-resource' + (r.kind === "bar" ? " is-bar" : "") + '">' + preview + controls + '</div>';
   });
   const attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
   const abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
@@ -636,22 +712,13 @@ function start(): void {
     });
     return;
   }
-  if (mode === "map-board") {
-    document.body.classList.add("instance-mode", "map-board-mode");
-    OBR.onReady(function () {
-      document.body.classList.add("obr-ready");
-      const app = document.querySelector<HTMLDivElement>("#app");
-      if (app) void renderMapCombatBoard(lang, app);
-    });
-    return;
-  }
   creatures = load();
   render();
   OBR.onReady(function () {
     document.body.classList.add("obr-ready");
     void setupContextMenu();
     setupMapHealthHud();
-    void setupMapCombatAction(lang);
+    void removeLegacyCombatPanel();
     console.info("Monster Codex " + VERSION + " connected to Owlbear Rodeo.");
   });
 }
