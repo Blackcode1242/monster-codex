@@ -401,6 +401,9 @@ export function setupMapHealthHud(): void {
   subscribed = true;
   void syncMapHealthHud();
   OBR.scene.items.onChange(scheduleSync);
+  // Local items are per-user. Reconcile after local adds/deletes to eliminate racing duplicates
+  // when the background page and the action popover are both active.
+  OBR.scene.local.onChange(scheduleSync);
   OBR.scene.onMetadataChange(scheduleSync);
   OBR.room.onMetadataChange(scheduleSync);
   OBR.scene.onReadyChange((ready) => { if (ready) scheduleSync(); });
