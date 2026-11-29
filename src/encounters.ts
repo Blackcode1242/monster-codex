@@ -597,6 +597,8 @@ export async function renderEncounterInstancePage(
 
     const editable = await OBR.player.getRole() === "GM";
     const creature = entry.template;
+    const activePhase = (creature.phases || []).find(function (phase) { return phase.id === instance.phaseId; }) || (creature.phases || [])[0];
+    const phaseMarkup = (creature.phases || []).length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr(language, "status") + '<select id="enc-phase">' + (creature.phases || []).map(function (phase) { return '<option value="' + escapeHtml(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + escapeHtml(phase.name) + '</option>'; }).join("") + '</select></label>' + (activePhase?.description ? '<p class="phase-description">' + escapeHtml(activePhase.description) + '</p>' : "") + '</section>' : "";
     let resourceMarkup = "";
     if (!creature.resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
     creature.resources.forEach(function (resource) {
@@ -624,7 +626,7 @@ export async function renderEncounterInstancePage(
       ? '<div class="sheet-ability-list">' + creature.abilities.map(function (ability) { return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p></article>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
-    app.innerHTML = '<main class="instance-shell"><header class="instance-header"><div class="instance-heading"><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    app.innerHTML = '<main class="instance-shell" data-preset="' + escapeHtml(creature.sheetPreset || "codex") + '"><header class="instance-header"><div class="instance-heading"><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
@@ -655,6 +657,8 @@ export async function renderEncounterInstancePage(
           else if (field === "enabled") value.enabled = input.checked;
         });
         targetInstance.resourceState = next;
+        const phaseId = document.querySelector<HTMLSelectElement>("#enc-phase")?.value || targetInstance.phaseId;
+        targetInstance.phaseId = phaseId;
         await writeSceneData(latest);
         alert(tr(language, "saved"));
       } catch (error) {
