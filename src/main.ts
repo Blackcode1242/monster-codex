@@ -1,17 +1,20 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
 import { renderEncounterManager, renderEncounterInstancePage } from "./encounters";
+import { renderCombatPanel } from "./combat";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle";
 type Attribute = { id: string; label: string; value: string };
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean };
-type Ability = { id: string; name: string; description: string };
-type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; createdAt: number };
+type Ability = { id: string; name: string; description: string; mode: "info" | "manual" | "resource"; resourceId: string; cost: number };
+type Phase = { id: string; name: string; description: string };
+type SheetPreset = "codex" | "field" | "minimal";
+type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; phases: Phase[]; sheetPreset: SheetPreset; createdAt: number };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState> };
+type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string };
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -47,7 +50,10 @@ const copy: Record<Language, Record<string, string>> = {
     noToken:"Não foi possível localizar o token nesta cena.", noResourcesInstance:"Esta criatura não possui recursos cadastrados.",
     noAttr:"Nenhum atributo registrado.", noAbility:"Nenhuma habilidade registrada.", language:"IDIOMA", pt:"Português", es:"Español", en:"English",
     resourceNumeric:"Valor numérico", resourceText:"Texto ou estado...", unknownSystem:"Sistema não definido", noCategory:"Sem categoria",
-    deleteConfirm:"Remover o registro de {name}? Esta ação não pode ser desfeita.", readSheet:"A ficha individual salva as alterações somente neste token."
+    deleteConfirm:"Remover o registro de {name}? Esta ação não pode ser desfeita.", readSheet:"A ficha individual salva as alterações somente neste token.",
+    combat:"Combate", sheetAppearance:"Aparência da ficha", presetCodex:"Códice", presetField:"Caderno de campo", presetMinimal:"Minimalista",
+    abilityMode:"Execução da habilidade", abilityInfo:"Informativa / passiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Custo",
+    phases:"Fases e transformações", phaseHelp:"Fases controladas manualmente pelo Mestre. Nenhuma mudança automática será aplicada.", phaseName:"Nome da fase", phaseDescription:"Descrição da fase", addPhase:"Adicionar fase", noPhases:"Nenhuma fase cadastrada.", currentPhase:"Fase atual"
   },
   es: {
     navLibrary:"Biblioteca", navEncounters:"Encuentros", overline:"CUADERNO DE CAMPO · ARCHIVO DEL DIRECTOR", subtitle:"COMPENDIO DE CRIATURAS", edition:"EDICIÓN", volume:"VOLUMEN I",
@@ -77,7 +83,10 @@ const copy: Record<Language, Record<string, string>> = {
     noToken:"No se pudo localizar el token en esta escena.", noResourcesInstance:"Esta criatura no tiene recursos registrados.",
     noAttr:"No hay atributos registrados.", noAbility:"No hay habilidades registradas.", language:"IDIOMA", pt:"Português", es:"Español", en:"English",
     resourceNumeric:"Valor numérico", resourceText:"Texto o estado...", unknownSystem:"Sistema no definido", noCategory:"Sin categoría",
-    deleteConfirm:"¿Eliminar el registro de {name}? Esta acción no se puede deshacer.", readSheet:"La ficha individual guarda los cambios solamente en este token."
+    deleteConfirm:"¿Eliminar el registro de {name}? Esta acción no se puede deshacer.", readSheet:"La ficha individual guarda los cambios solamente en este token.",
+    combat:"Combate", sheetAppearance:"Apariencia de la ficha", presetCodex:"Códice", presetField:"Cuaderno de campo", presetMinimal:"Minimalista",
+    abilityMode:"Ejecución de la habilidad", abilityInfo:"Informativa / pasiva", abilityManual:"Registrar uso manual", abilityResource:"Consumir recurso", abilityResourceSelect:"Recurso utilizado", abilityCost:"Coste",
+    phases:"Fases y transformaciones", phaseHelp:"Fases controladas manualmente por el Director. No se aplicarán cambios automáticos.", phaseName:"Nombre de la fase", phaseDescription:"Descripción de la fase", addPhase:"Añadir fase", noPhases:"No hay fases registradas.", currentPhase:"Fase actual"
   },
   en: {
     navLibrary:"Library", navEncounters:"Encounters", overline:"FIELD JOURNAL · GAME MASTER ARCHIVE", subtitle:"CREATURE COMPENDIUM", edition:"EDITION", volume:"VOLUME I",
@@ -107,7 +116,10 @@ const copy: Record<Language, Record<string, string>> = {
     noToken:"Could not find this token in the current scene.", noResourcesInstance:"This creature has no recorded resources.",
     noAttr:"No attributes recorded.", noAbility:"No abilities recorded.", language:"LANGUAGE", pt:"Português", es:"Español", en:"English",
     resourceNumeric:"Numeric value", resourceText:"Text or state...", unknownSystem:"System not defined", noCategory:"No category",
-    deleteConfirm:"Remove the {name} record? This action cannot be undone.", readSheet:"The individual sheet saves changes only to this token."
+    deleteConfirm:"Remove the {name} record? This action cannot be undone.", readSheet:"The individual sheet saves changes only to this token.",
+    combat:"Combat", sheetAppearance:"Sheet appearance", presetCodex:"Codex", presetField:"Field journal", presetMinimal:"Minimal",
+    abilityMode:"Ability execution", abilityInfo:"Informational / passive", abilityManual:"Record manual use", abilityResource:"Spend a resource", abilityResourceSelect:"Resource used", abilityCost:"Cost",
+    phases:"Phases and transformations", phaseHelp:"Phases are controlled manually by the Game Master. No automatic transitions will be applied.", phaseName:"Phase name", phaseDescription:"Phase description", addPhase:"Add phase", noPhases:"No phases recorded.", currentPhase:"Current phase"
   }
 };
 
@@ -118,6 +130,7 @@ let selectedCategory = "Todas";
 let draftAttributes: Attribute[] = [];
 let draftResources: Resource[] = [];
 let draftAbilities: Ability[] = [];
+let draftPhases: Phase[] = [];
 
 function tr(key: string): string { return copy[lang][key] || copy.pt[key] || key; }
 function createId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
@@ -151,11 +164,14 @@ function normalizeCreature(value: unknown): Creature | null {
   }).filter(function (v) { return Boolean(v.name); }) : [];
   const abilities: Ability[] = Array.isArray(row.abilities) ? row.abilities.map(function (v) {
     const x = (v || {}) as Record<string, unknown>;
-    return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description) };
+    const mode = x.mode === "manual" || x.mode === "resource" ? x.mode : "info";
+    return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description), mode, resourceId:text(x.resourceId), cost:num(x.cost) };
   }).filter(function (v) { return Boolean(v.name); }) : [];
   return {
     id:text(row.id) || createId(), name:text(row.name), system:text(row.system), category:text(row.category),
     description:text(row.description), attributes, resources, abilities,
+    phases:Array.isArray(row.phases) ? row.phases.map(function (v) { const x = (v || {}) as Record<string, unknown>; return { id:text(x.id) || createId(), name:text(x.name), description:text(x.description) }; }).filter(function (v) { return Boolean(v.name); }) : [],
+    sheetPreset:row.sheetPreset === "field" || row.sheetPreset === "minimal" ? row.sheetPreset : "codex",
     createdAt:typeof row.createdAt === "number" ? row.createdAt : Date.now()
   };
 }
@@ -194,11 +210,11 @@ function render(): void {
   });
   const empty = visible.length ? rows : (searchTerm || selectedCategory !== "Todas"
     ? '<div class="empty-state"><div class="empty-mark">⌕</div><h3>' + tr("noneFound") + '</h3><p>' + tr("noMatch") + '</p></div>'
-    : '<div class="empty-state"><div class="empty-mark">✧</div><p class="empty-kicker">BESTIÁRIO</p><h3>' + tr("emptyTitle") + '</h3><p>' + tr("emptyText") + '</p><button class="button button-primary" id="empty-new" type="button">＋ ' + tr("addFirst") + '</button></div>');
+    : '<div class="empty-state"><div class="empty-mark">✧</div><h3>' + tr("emptyTitle") + '</h3><p>' + tr("emptyText") + '</p><button class="button button-primary" id="empty-new" type="button">＋ ' + tr("addFirst") + '</button></div>');
 
-  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><p class="brand-overline">' + tr("overline") + '</p><h1>Monster <span>Codex</span></h1><p class="brand-subtitle">' + tr("subtitle") + '</p></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + tr("edition") + ' ' + VERSION + '</span><span class="edition-note">' + tr("volume") + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button></nav><div class="ornamental-rule"><span>◆</span></div><section class="library-intro"><div><p class="section-overline">' + tr("archive") + '</p><h2>' + tr("title") + '</h2><p class="intro-copy">' + tr("intro") + '</p></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><div><span class="section-overline">' + tr("collection") + '</span><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2></div><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section><footer class="codex-footer"><span>MONSTER CODEX</span><i>✦</i><span>' + tr("footer") + '</span></footer></main>' +
-  '<dialog id="creature-dialog" class="codex-dialog"><form id="creature-form" method="dialog"><div class="dialog-head"><div><p class="section-overline">' + tr("editor") + '</p><h2 id="dialog-title">' + tr("editorNew") + '</h2><p class="dialog-subtitle">' + tr("modelHelp") + '</p></div><button type="button" class="dialog-close" id="dialog-close">×</button></div><div class="editor-scroll"><input type="hidden" id="creature-id"/><section class="form-section"><div class="form-section-heading"><span>01</span><h3>' + tr("identity") + '</h3></div><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="3" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label></section><section class="form-section"><div class="form-section-heading"><span>02</span><div><h3>' + tr("attributes") + '</h3><p>' + tr("attrHelp") + '</p></div><button type="button" class="add-row" id="add-attribute">＋ ' + tr("add") + '</button></div><div id="attributes-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><span>03</span><div><h3>' + tr("resources") + '</h3><p>' + tr("resourceHelp") + '</p></div><button type="button" class="add-row" id="add-resource">＋ ' + tr("add") + '</button></div><div id="resources-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><span>04</span><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
-  '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><p class="section-overline">' + tr("model") + '</p><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>';
+  app.innerHTML = '<main class="codex-shell"><header class="masthead"><div class="brand-lockup"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/><path class="seal-mark" d="m23 12 4 5m14-5-4 5M32 43v8"/></svg></div><div class="brand-copy"><h1>Monster <span>Codex</span></h1></div></div><div class="masthead-side"><label class="language-picker"><span>' + tr("language") + '</span><select id="language-select"><option value="pt" ' + (lang === "pt" ? "selected" : "") + '>Português</option><option value="es" ' + (lang === "es" ? "selected" : "") + '>Español</option><option value="en" ' + (lang === "en" ? "selected" : "") + '>English</option></select></label><span class="edition">' + VERSION + '</span></div></header><nav class="main-navigation"><button type="button" class="main-nav-button is-current" id="show-library">' + tr("navLibrary") + '</button><button type="button" class="main-nav-button" id="show-encounters">' + tr("navEncounters") + '</button><button type="button" class="main-nav-button" id="show-combat">' + tr("combat") + '</button></nav><section class="library-intro"><div><h2>' + tr("title") + '</h2></div><div class="total-records"><strong>' + creatures.length + '</strong><span>' + tr("records") + '</span></div></section><section class="catalogue-tools"><label class="search-field"><span>⌕</span><input id="search" type="search" placeholder="' + tr("search") + '" value="' + esc(searchTerm) + '" /></label><button class="button button-primary" id="new-creature" type="button">＋ ' + tr("new") + '</button></section><nav class="category-tabs">' + tabs + '</nav><section class="catalogue-section"><div class="list-heading"><div><h2>' + (selectedCategory === "Todas" ? tr("all") : esc(selectedCategory)) + '</h2></div><span class="result-count">' + visible.length + ' / ' + creatures.length + '</span></div><div class="creature-list">' + empty + '</div></section></main>' +
+  '<dialog id="creature-dialog" class="codex-dialog"><form id="creature-form" method="dialog"><div class="dialog-head"><div><h2 id="dialog-title">' + tr("editorNew") + '</h2></div><button type="button" class="dialog-close" id="dialog-close">×</button></div><div class="editor-scroll"><input type="hidden" id="creature-id"/><section class="form-section"><div class="form-section-heading"><span>01</span><h3>' + tr("identity") + '</h3></div><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="3" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label><label class="field-label">' + tr("sheetAppearance") + '<select id="sheet-preset"><option value="codex">' + tr("presetCodex") + '</option><option value="field">' + tr("presetField") + '</option><option value="minimal">' + tr("presetMinimal") + '</option></select></label></section><section class="form-section"><div class="form-section-heading"><span>02</span><div><h3>' + tr("attributes") + '</h3><p>' + tr("attrHelp") + '</p></div><button type="button" class="add-row" id="add-attribute">＋ ' + tr("add") + '</button></div><div id="attributes-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><span>03</span><div><h3>' + tr("resources") + '</h3><p>' + tr("resourceHelp") + '</p></div><button type="button" class="add-row" id="add-resource">＋ ' + tr("add") + '</button></div><div id="resources-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><span>04</span><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><span>05</span><div><h3>' + tr("phases") + '</h3><p>' + tr("phaseHelp") + '</p></div><button type="button" class="add-row" id="add-phase">＋ ' + tr("addPhase") + '</button></div><div id="phases-editor" class="collection-editor"></div></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
+  '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>';
 
   bindMain();
 }
@@ -209,6 +225,7 @@ function bindMain(): void {
     if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); }
   });
   document.querySelector("#show-encounters")?.addEventListener("click", function () { void renderEncounterManager(creatures, lang, function () { render(); }); });
+  document.querySelector("#show-combat")?.addEventListener("click", function () { void renderCombatPanel(lang, function () { render(); }); });
   document.querySelector<HTMLInputElement>("#search")?.addEventListener("input", function (event) {
     searchTerm = (event.target as HTMLInputElement).value;
     const pos = searchTerm.length; render();
@@ -248,10 +265,12 @@ function openEditor(creature?: Creature): void {
   document.querySelector<HTMLInputElement>("#system")!.value = creature?.system || "";
   document.querySelector<HTMLInputElement>("#category")!.value = creature?.category || "";
   document.querySelector<HTMLTextAreaElement>("#description")!.value = creature?.description || "";
+  document.querySelector<HTMLSelectElement>("#sheet-preset")!.value = creature?.sheetPreset || "codex";
   document.querySelector<HTMLElement>("#dialog-title")!.textContent = creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : [];
-  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({}, v); }) : [];
+  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0 }, v); }) : [];
+  draftPhases = creature ? (creature.phases || []).map(function (v) { return Object.assign({}, v); }) : [];
   renderCollections();
   if (!dialog.open) dialog.showModal();
 }
@@ -277,8 +296,18 @@ function renderCollections(): void {
   }).join("") : '<p class="collection-empty">' + tr("noResourcesEditor") + '</p>';
 
   bh.innerHTML = draftAbilities.length ? draftAbilities.map(function (v, i) {
-    return '<div class="ability-editor-row"><div class="ability-editor-top"><input data-ability="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("abilityHint") + '"/><button type="button" class="remove-row" data-remove-ability="' + i + '">×</button></div><textarea data-ability="description" data-index="' + i + '" rows="2" placeholder="' + tr("abilityDesc") + '">' + esc(v.description) + '</textarea></div>';
+    const resourceOptions = draftResources.filter(function (r) { return r.kind === "bar" || r.kind === "number"; }).map(function (r) {
+      return '<option value="' + esc(r.id) + '" ' + (v.resourceId === r.id ? "selected" : "") + '>' + esc(r.name) + '</option>';
+    }).join("");
+    const modeOptions = '<option value="info" ' + (v.mode === "info" ? "selected" : "") + '>' + tr("abilityInfo") + '</option><option value="manual" ' + (v.mode === "manual" ? "selected" : "") + '>' + tr("abilityManual") + '</option><option value="resource" ' + (v.mode === "resource" ? "selected" : "") + '>' + tr("abilityResource") + '</option>';
+    const execution = v.mode === "resource" ? '<div class="ability-execution-fields"><label>' + tr("abilityResourceSelect") + '<select data-ability-resource data-index="' + i + '">' + resourceOptions + '</select></label><label>' + tr("abilityCost") + '<input type="number" min="0" data-ability-cost data-index="' + i + '" value="' + num(v.cost) + '"/></label></div>' : "";
+    return '<div class="ability-editor-row"><div class="ability-editor-top"><input data-ability="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("abilityHint") + '"/><button type="button" class="remove-row" data-remove-ability="' + i + '">×</button></div><textarea data-ability="description" data-index="' + i + '" rows="2" placeholder="' + tr("abilityDesc") + '">' + esc(v.description) + '</textarea><label class="ability-mode-label">' + tr("abilityMode") + '<select data-ability-mode data-index="' + i + '">' + modeOptions + '</select></label>' + execution + '</div>';
   }).join("") : '<p class="collection-empty">' + tr("noAbilities") + '</p>';
+
+  const phaseHost = document.querySelector<HTMLDivElement>("#phases-editor");
+  if (phaseHost) phaseHost.innerHTML = draftPhases.length ? draftPhases.map(function (v, i) {
+    return '<div class="phase-editor-row"><input data-phase="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("phaseName") + '"/><textarea data-phase="description" data-index="' + i + '" rows="2" placeholder="' + tr("phaseDescription") + '">' + esc(v.description) + '</textarea><button type="button" class="remove-row" data-remove-phase="' + i + '">×</button></div>';
+  }).join("") : '<p class="collection-empty">' + tr("noPhases") + '</p>';
 
   document.querySelectorAll<HTMLInputElement>("[data-attr]").forEach(function (input) {
     input.addEventListener("input", function () { const a = draftAttributes[Number(input.dataset.index)]; if (a) a[input.dataset.attr as "label" | "value"] = input.value; });
@@ -309,9 +338,15 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-remove-attr]").forEach(function (b) { b.addEventListener("click", function () { draftAttributes.splice(Number(b.dataset.removeAttr), 1); renderCollections(); }); });
   document.querySelectorAll<HTMLButtonElement>("[data-remove-resource]").forEach(function (b) { b.addEventListener("click", function () { draftResources.splice(Number(b.dataset.removeResource), 1); renderCollections(); }); });
   document.querySelectorAll<HTMLButtonElement>("[data-remove-ability]").forEach(function (b) { b.addEventListener("click", function () { draftAbilities.splice(Number(b.dataset.removeAbility), 1); renderCollections(); }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-ability-mode]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) { a.mode = select.value as Ability["mode"]; renderCollections(); } }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-ability-resource]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.resourceId = select.value; }); });
+  document.querySelectorAll<HTMLInputElement>("[data-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.cost = num(input.value); }); });
+  document.querySelectorAll<HTMLInputElement>("[data-phase]").forEach(function (input) { input.addEventListener("input", function () { const phase = draftPhases[Number(input.dataset.index)]; if (!phase) return; if (input.dataset.phase === "name") phase.name = input.value; else phase.description = input.value; }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-remove-phase]").forEach(function (button) { button.addEventListener("click", function () { draftPhases.splice(Number(button.dataset.removePhase), 1); renderCollections(); }); });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false }); renderCollections(); };
-  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"" }); renderCollections(); };
+  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0 }); renderCollections(); };
+  document.querySelector<HTMLButtonElement>("#add-phase")!.onclick = function () { draftPhases.push({ id:createId(), name:"", description:"" }); renderCollections(); };
 }
 
 function saveEditor(): void {
@@ -325,7 +360,9 @@ function saveEditor(): void {
     description:document.querySelector<HTMLTextAreaElement>("#description")!.value.trim(),
     attributes:draftAttributes.filter(function (v) { return v.label.trim(); }).map(function (v) { return Object.assign({}, v, { label:v.label.trim(), value:v.value.trim() }); }),
     resources:draftResources.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), current:num(v.current), maximum:num(v.maximum) }); }),
-    abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim() }); }),
+    abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim(), cost:num(v.cost) }); }),
+    phases:draftPhases.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim() }); }),
+    sheetPreset:(document.querySelector<HTMLSelectElement>("#sheet-preset")?.value || "codex") as SheetPreset,
     createdAt:existing?.createdAt || Date.now()
   };
   creatures = existing ? creatures.map(function (c) { return c.id === id ? creature : c; }) : [creature].concat(creatures);
@@ -358,7 +395,9 @@ function openSheet(id: string): void {
   }).join("") + '</div></section>';
   if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
   if (!markup) markup = '<div class="sheet-empty">' + tr("emptyText") + '</div>';
-  body.innerHTML = markup + '<p class="sheet-note">' + tr("modelNote") + '</p>';
+  if (c.phases.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr("phases") + '</h3></div><div class="sheet-ability-list">' + c.phases.map(function (phase) { return '<article class="sheet-ability"><h4>' + esc(phase.name) + '</h4><p>' + esc(phase.description || "—") + '</p></article>'; }).join("") + '</div></section>';
+  body.dataset.preset = c.sheetPreset || "codex";
+  body.innerHTML = markup;
   document.querySelector<HTMLButtonElement>("#sheet-edit")!.onclick = function () { dialog.close(); openEditor(c); };
   document.querySelector<HTMLButtonElement>("#sheet-link")!.onclick = function () { void linkSelectedToken(c); };
   document.querySelector<HTMLButtonElement>("#sheet-close")!.onclick = function () { dialog.close(); };
@@ -381,7 +420,7 @@ async function linkSelectedToken(c: Creature): Promise<void> {
     const token = found[0];
     if (!token || token.layer !== "CHARACTER") { alert(tr("notCharacter")); return; }
     if (token.metadata[META_KEY] !== undefined && !confirm(tr("replace"))) return;
-    const linked: LinkedInstance = { schemaVersion:1, instanceId:createId(), template:JSON.parse(JSON.stringify(c)) as Creature, resourceState:initialState(c) };
+    const linked: LinkedInstance = { schemaVersion:1, instanceId:createId(), template:JSON.parse(JSON.stringify(c)) as Creature, resourceState:initialState(c), phaseId:c.phases[0]?.id };
     await OBR.scene.items.updateItems([token], function (items) {
       items.forEach(function (item) { item.metadata[META_KEY] = linked; });
     });
@@ -419,6 +458,8 @@ async function setupContextMenu(): Promise<void> {
 
 function renderInstance(linked: LinkedInstance, editable: boolean): string {
   const c = linked.template;
+  const activePhase = c.phases.find(function (phase) { return phase.id === linked.phaseId; }) || c.phases[0];
+  const phaseMarkup = c.phases.length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr("currentPhase") + (editable ? '<select id="instance-phase">' + c.phases.map(function (phase) { return '<option value="' + esc(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + esc(phase.name) + '</option>'; }).join("") + '</select>' : '<strong>' + esc(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + esc(activePhase.description) + '</p>' : "") + '</section>' : "";
   let resourceMarkup = "";
   if (!c.resources.length) resourceMarkup = '<p class="collection-empty">' + tr("noResourcesInstance") + '</p>';
   c.resources.forEach(function (r) {
@@ -433,7 +474,7 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
   });
   let attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
   let abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
-  return '<main class="instance-shell"><header class="instance-header"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/></svg></div><div class="instance-heading"><p class="section-overline">' + tr("instance") + '</p><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header><p class="instance-intro">' + tr("instanceIntro") + '</p>' + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
+  return '<main class="instance-shell" data-preset="' + esc(c.sheetPreset || "codex") + '"><header class="instance-header"><div class="brand-seal"><svg viewBox="0 0 64 64"><path class="seal-outline" d="M32 5 53 17v27L32 59 11 44V17L32 5Z"/><path class="seal-eye" d="M17 31c4.5-7.3 10-11 15-11s10.5 3.7 15 11c-4.5 7.3-10 11-15 11S21.5 38.3 17 31Z"/><circle class="seal-pupil" cx="32" cy="31" r="5.1"/></svg></div><div class="instance-heading"><p class="section-overline">' + tr("instance") + '</p><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
 
 async function openInstancePage(itemId: string): Promise<void> {
@@ -476,10 +517,11 @@ async function openInstancePage(itemId: string): Promise<void> {
         else if (field === "enabled") entry.enabled = input.checked;
       });
       try {
+        const phaseId = document.querySelector<HTMLSelectElement>("#instance-phase")?.value || linked.phaseId;
         await OBR.scene.items.updateItems([item], function (items) {
           items.forEach(function (sceneItem) {
             const latest = sceneItem.metadata[META_KEY];
-            if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next });
+            if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId });
           });
         });
         alert(tr("saved"));
