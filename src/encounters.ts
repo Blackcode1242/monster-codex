@@ -220,6 +220,11 @@ export async function renderEncounterManager(
     return;
   }
   const editable = await OBR.player.getRole() === "GM";
+  if (!editable) {
+    app.innerHTML = '<main class="encounter-shell"><button id="enc-back" class="button button-quiet" type="button">' + tr(language, "back") + '</button><div class="encounter-empty"><h2>' + tr(language, "gmOnly") + '</h2></div></main>';
+    document.querySelector("#enc-back")?.addEventListener("click", onBack);
+    return;
+  }
   let data = await readSceneData();
   let selectedId = data.activeEncounterId || (data.encounters[0] ? data.encounters[0].id : "");
   let notice = "";
@@ -573,12 +578,10 @@ export async function renderEncounterInstancePage(
 
     const data = await readSceneData();
     const encounter = data.encounters.find(function (item) { return item.id === binding.encounterId; });
-    let entry: EncounterEntry | undefined;
-    let instance: EncounterInstance | undefined;
-    encounter?.entries.forEach(function (candidate) {
-      const match = candidate.instances.find(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
-      if (match) { entry = candidate; instance = match; }
+    const entry = encounter?.entries.find(function (candidate) {
+      return candidate.instances.some(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
     });
+    const instance = entry?.instances.find(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
     if (!encounter || !entry || !instance) {
       app.innerHTML = '<main class="instance-shell"><p class="instance-error">' + tr(language, "missingInstance") + '</p></main>';
       return true;
