@@ -341,7 +341,7 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLSelectElement>("[data-ability-mode]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) { a.mode = select.value as Ability["mode"]; renderCollections(); } }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-resource]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.resourceId = select.value; }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.cost = num(input.value); }); });
-  document.querySelectorAll<HTMLInputElement>("[data-phase]").forEach(function (input) { input.addEventListener("input", function () { const phase = draftPhases[Number(input.dataset.index)]; if (!phase) return; if (input.dataset.phase === "name") phase.name = input.value; else phase.description = input.value; }); });
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-phase]").forEach(function (input) { input.addEventListener("input", function () { const phase = draftPhases[Number(input.dataset.index)]; if (!phase) return; if (input.dataset.phase === "name") phase.name = input.value; else phase.description = input.value; }); });
   document.querySelectorAll<HTMLButtonElement>("[data-remove-phase]").forEach(function (button) { button.addEventListener("click", function () { draftPhases.splice(Number(button.dataset.removePhase), 1); renderCollections(); }); });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false }); renderCollections(); };
@@ -494,7 +494,7 @@ async function openInstancePage(itemId: string): Promise<void> {
     const template = normalizeCreature(value.template);
     if (!template) throw new Error("Invalid creature template in token metadata");
     const state = typeof value.resourceState === "object" && value.resourceState !== null ? value.resourceState as Record<string, ResourceState> : {};
-    const linked: LinkedInstance = { schemaVersion:1, instanceId:text(value.instanceId) || createId(), template, resourceState:state };
+    const linked: LinkedInstance = { schemaVersion:1, instanceId:text(value.instanceId) || createId(), template, resourceState:state, phaseId:text(value.phaseId) || template.phases[0]?.id };
     const editable = await OBR.player.getRole() === "GM";
     app.innerHTML = renderInstance(linked, editable);
     document.querySelector("#instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
