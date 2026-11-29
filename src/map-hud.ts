@@ -409,6 +409,7 @@ export async function syncMapHealthHud(): Promise<void> {
       syncAgain = false;
       await syncOnce();
     } while (syncAgain);
+    lastSyncError = "";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("Monster Codex: local map health HUD could not be synchronized.", error);
@@ -417,7 +418,6 @@ export async function syncMapHealthHud(): Promise<void> {
       void OBR.notification.show("Monster Codex HUD: " + message, "ERROR").catch(() => undefined);
     }
   } finally {
-    if (!lastSyncError) lastSyncError = "";
     syncing = false;
   }
 }
