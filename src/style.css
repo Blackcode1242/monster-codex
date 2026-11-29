@@ -1461,3 +1461,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .portrait-preview { width:90px;height:110px;grid-row:span 3; }
   .map-quick-adjust { grid-template-columns:30px minmax(0,1fr) auto 30px; }
 }
+
+.sheet-body[data-element="blood"] { --element:#c34b50;--element-dark:#38171c;--element-glow:rgba(195,75,80,.26);--element-ink:#f0d5d0; }
+.sheet-body[data-element="death"] { --element:#a38db4;--element-dark:#241d2d;--element-glow:rgba(151,126,181,.24);--element-ink:#e1d6eb; }
+.sheet-body[data-element="knowledge"] { --element:#d4ad5e;--element-dark:#332916;--element-glow:rgba(212,173,94,.26);--element-ink:#f2e5c6; }
+.sheet-body[data-element="energy"] { --element:#ab83ee;--element-dark:#261d39;--element-glow:rgba(171,131,238,.28);--element-ink:#e8dcff; }
+.sheet-body[data-element="blood"] .sheet-hero { background:radial-gradient(ellipse at 80% 15%,rgba(195,75,80,.3),transparent 65%),linear-gradient(120deg,#38171c,#151310 78%); }
+.sheet-body[data-element="death"] .sheet-hero { background:radial-gradient(ellipse at 80% 15%,rgba(151,126,181,.28),transparent 65%),linear-gradient(120deg,#241d2d,#151310 78%); }
+.sheet-body[data-element="knowledge"] .sheet-hero { background:radial-gradient(ellipse at 80% 15%,rgba(212,173,94,.3),transparent 65%),linear-gradient(120deg,#332916,#151310 78%); }
+.sheet-body[data-element="energy"] .sheet-hero { background:radial-gradient(ellipse at 80% 15%,rgba(171,131,238,.32),transparent 65%),linear-gradient(120deg,#261d39,#151310 78%); }
