@@ -226,9 +226,16 @@ function render(): void {
 function bindMain(): void {
   document.querySelector<HTMLSelectElement>("#language-select")?.addEventListener("change", function (event) {
     const value = (event.target as HTMLSelectElement).value;
-    if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); }
+    if (value === "pt" || value === "es" || value === "en") { storeLanguage(value); render(); void setupContextMenu(); void setupMapCombatAction(lang); }
   });
   document.querySelector("#show-encounters")?.addEventListener("click", function () { void renderEncounterManager(creatures, lang, function () { render(); }); });
+  document.querySelectorAll<HTMLButtonElement>("[data-editor-tab]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const tab = button.dataset.editorTab || "identity";
+      document.querySelectorAll("[data-editor-tab]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorTab === tab); });
+      document.querySelectorAll("[data-editor-panel]").forEach(function (panel) { panel.classList.toggle("is-active", (panel as HTMLElement).dataset.editorPanel === tab); });
+    });
+  });
   document.querySelector("#show-combat")?.addEventListener("click", function () { void renderCombatPanel(lang, function () { void renderEncounterManager(creatures, lang, function () { render(); }); }); });
   document.querySelector<HTMLInputElement>("#search")?.addEventListener("input", function (event) {
     searchTerm = (event.target as HTMLInputElement).value;
@@ -243,6 +250,16 @@ function bindMain(): void {
   document.querySelector("#empty-new")?.addEventListener("click", function () { openEditor(); });
   document.querySelector("#dialog-close")?.addEventListener("click", function () { dialog?.close(); });
   document.querySelector("#cancel")?.addEventListener("click", function () { dialog?.close(); });
+  document.querySelector("#choose-image")?.addEventListener("click", async function () {
+    try {
+      const chosen = await OBR.assets.downloadImages(false, "", "CHARACTER");
+      const image = chosen[0];
+      if (!image || !image.image?.url) return;
+      draftImageUrl = image.image.url;
+      renderPortraitPreview();
+    } catch (error) { console.error("Monster Codex: image selection failed.", error); }
+  });
+  document.querySelector("#remove-image")?.addEventListener("click", function () { draftImageUrl = ""; renderPortraitPreview(); });
   document.querySelectorAll<HTMLButtonElement>(".edit").forEach(function (button) {
     button.addEventListener("click", function () { const found = creatures.find(function (c) { return c.id === button.dataset.id; }); if (found) openEditor(found); });
   });
@@ -269,14 +286,29 @@ function openEditor(creature?: Creature): void {
   document.querySelector<HTMLInputElement>("#system")!.value = creature?.system || "";
   document.querySelector<HTMLInputElement>("#category")!.value = creature?.category || "";
   document.querySelector<HTMLTextAreaElement>("#description")!.value = creature?.description || "";
-  document.querySelector<HTMLSelectElement>("#sheet-preset")!.value = creature?.sheetPreset || "codex";
+  document.querySelector<HTMLSelectElement>("#creature-element")!.value = creature?.element || "knowledge";
+  draftImageUrl = creature?.imageUrl || "";
   document.querySelector<HTMLElement>("#dialog-title")!.textContent = creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : [];
   draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0 }, v); }) : [];
   draftPhases = creature ? (creature.phases || []).map(function (v) { return Object.assign({}, v); }) : [];
   renderCollections();
+  renderPortraitPreview();
+  document.querySelectorAll("[data-editor-tab]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorTab === "identity"); });
+  document.querySelectorAll("[data-editor-panel]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorPanel === "identity"); });
   if (!dialog.open) dialog.showModal();
+}
+
+function renderPortraitPreview(): void {
+  const host = document.querySelector<HTMLDivElement>("#creature-portrait-preview");
+  if (!host) return;
+  const name = document.querySelector<HTMLInputElement>("#name")?.value || "";
+  const element = (document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme;
+  host.className = "portrait-preview element-" + element;
+  host.innerHTML = draftImageUrl
+    ? '<img src="' + esc(draftImageUrl) + '" alt="' + esc(name) + '"/>'
+    : '<span>' + elementSymbol(element) + '</span>';
 }
 
 function renderCollections(): void {
