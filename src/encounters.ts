@@ -8,6 +8,7 @@ export type CreatureRecord = {
   description: string;
   imageUrl?: string;
   element?: "blood" | "death" | "knowledge" | "energy";
+  sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
   resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean }>;
   abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "manual" | "resource"; resourceId?: string; cost?: number }>;
@@ -208,15 +209,18 @@ function escapeHtml(value: string): string {
     return values[char] || char;
   });
 }
-function elementTheme(value: unknown): "blood" | "death" | "knowledge" | "energy" {
-  return value === "blood" || value === "death" || value === "energy" ? value : "knowledge";
+function elementTheme(value: unknown, legacy?: unknown): "blood" | "death" | "knowledge" | "energy" {
+  if (value === "blood" || value === "death" || value === "knowledge" || value === "energy") return value;
+  if (legacy === "field") return "blood";
+  if (legacy === "minimal") return "death";
+  return "knowledge";
 }
 function elementMark(value: unknown): string {
   const theme = elementTheme(value);
   return theme === "blood" ? "✹" : theme === "death" ? "◒" : theme === "energy" ? "ϟ" : "◉";
 }
 function creaturePortrait(creature: CreatureRecord, className = "instance-portrait"): string {
-  const theme = elementTheme(creature.element);
+  const theme = elementTheme(creature.element, creature.sheetPreset);
   return creature.imageUrl
     ? '<img class="' + className + '" src="' + escapeHtml(creature.imageUrl) + '" alt="' + escapeHtml(creature.name) + '"/>'
     : '<div class="' + className + ' element-portrait element-' + theme + '">' + elementMark(theme) + '</div>';
@@ -641,7 +645,7 @@ export async function renderEncounterInstancePage(
       ? '<div class="sheet-ability-list">' + creature.abilities.map(function (ability) { return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p></article>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
-    const element = elementTheme(creature.element);
+    const element = elementTheme(creature.element, creature.sheetPreset);
     app.innerHTML = '<main class="instance-shell element-' + element + '" data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
