@@ -48,7 +48,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"O gerenciamento de encontros está disponível apenas para o Mestre.",
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
-    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", current:"Atual", maximum:"Máximo",
+    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", current:"Atual", maximum:"Máximo",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
     missingInstance:"Esta instância não existe mais neste encontro. Reabra o gerenciamento para atualizar os dados.",
@@ -78,7 +78,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"La gestión de encuentros está disponible solo para el Director.",
     sceneError:"Abre una escena de Owlbear para preparar y gestionar encuentros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCUENTRO", instanceHelp:"Estado exclusivo de esta criatura en este encuentro.",
-    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase actual", current:"Actual", maximum:"Máximo",
+    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase actual", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", current:"Actual", maximum:"Máximo",
     on:"Activado", off:"Desactivado", saveState:"Guardar estado", saved:"Estado de la criatura guardado.",
     stateError:"No se pudo guardar el estado de esta instancia.", close:"Cerrar ficha",
     missingInstance:"Esta instancia ya no existe en este encuentro. Abre de nuevo la gestión para actualizar los datos.",
@@ -108,7 +108,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"Encounter management is available to the Game Master only.",
     sceneError:"Open an Owlbear scene to prepare and manage encounters.",
     instanceSheet:"INDIVIDUAL SHEET · ENCOUNTER", instanceHelp:"State belonging only to this creature in this encounter.",
-    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", phaseLabel:"Current phase", current:"Current", maximum:"Maximum",
+    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", phaseLabel:"Current phase", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", current:"Current", maximum:"Maximum",
     on:"On", off:"Off", saveState:"Save state", saved:"Creature state saved.",
     stateError:"Could not save this instance state.", close:"Close sheet",
     missingInstance:"This instance no longer exists in this encounter. Reopen the manager to refresh the data.",
@@ -642,7 +642,7 @@ export async function renderEncounterInstancePage(
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
     const element = elementTheme(creature.element);
-    app.innerHTML = '<main class="instance-shell element-' + element + '" data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + element.toUpperCase() + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    app.innerHTML = '<main class="instance-shell element-' + element + '" data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
