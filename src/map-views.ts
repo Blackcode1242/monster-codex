@@ -6,12 +6,12 @@ type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "t
 type Ability = { id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number };
 type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Array<{ id: string; name: string; description: string }> };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string };
+type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
-type LinkedToken = { item: Record<string, unknown>; creature: Creature; state: Record<string, ResourceState>; encounterId?: string; instanceId?: string; phaseId?: string; abilityUses: Record<string, number> };
-type Draft = { state: Record<string, ResourceState>; phaseId?: string; abilityUses: Record<string, number> };
+type LinkedToken = { item: Record<string, unknown>; creature: Creature; state: Record<string, ResourceState>; encounterId?: string; instanceId?: string; phaseId?: string; abilityUses: Record<string, number>; temporaryHp: number };
+type Draft = { state: Record<string, ResourceState>; phaseId?: string; abilityUses: Record<string, number>; temporaryHp: number };
 
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const INSTANCE_KEY = EXTENSION_ID + "/instance";
@@ -27,7 +27,7 @@ const copy: Record<Language, Record<string, string>> = {
     resources:"Recursos", abilities:"Habilidades", passive:"Passiva", manual:"Uso manual", spend:"Consome recurso",
     insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
     blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", on:"Ligado", off:"Desligado",
-    hint:"− dano · + cura", vitality:"Vitalidade", noText:"escreva aqui…"
+    hint:"− dano · + cura", vitality:"Vitalidade", noText:"escreva aqui…", temporaryHp:"Vida temporária", setTemporaryHp:"Definir"
   },
   es: {
     close:"Cerrar", damage:"Daño / curación", apply:"Aplicar", noHealth:"No hay una barra de vida definida en esta ficha.",
@@ -36,7 +36,7 @@ const copy: Record<Language, Record<string, string>> = {
     resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", manual:"Uso manual", spend:"Consume recurso",
     insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
     blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", on:"Activado", off:"Desactivado",
-    hint:"− daño · + curación", vitality:"Vitalidad", noText:"escribe aquí…"
+    hint:"− daño · + curación", vitality:"Vitalidad", noText:"escribe aquí…", temporaryHp:"Vida temporal", setTemporaryHp:"Definir"
   },
   en: {
     close:"Close", damage:"Damage / healing", apply:"Apply", noHealth:"No health bar has been configured for this sheet.",
@@ -45,7 +45,7 @@ const copy: Record<Language, Record<string, string>> = {
     resources:"Resources", abilities:"Abilities", passive:"Passive", manual:"Manual use", spend:"Spends resource",
     insufficient:"Not enough resource.", fullSheet:"Full sheet", phase:"Phase", use:"Use", uses:"uses",
     blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", on:"On", off:"Off",
-    hint:"− damage · + healing", vitality:"Vitality", noText:"type here…"
+    hint:"− damage · + healing", vitality:"Vitality", noText:"type here…", temporaryHp:"Temporary HP", setTemporaryHp:"Set"
   }
 };
 
@@ -106,12 +106,12 @@ async function getLinkedToken(itemId: string): Promise<LinkedToken | null> {
     const encounter = data.encounters.find((candidate) => candidate.id === raw.encounterId);
     for (const entry of encounter?.entries || []) {
       const instance = entry.instances.find((candidate) => candidate.id === raw.instanceId);
-      if (instance) return { item, creature:entry.template, state:instance.resourceState || {}, encounterId:encounter!.id, instanceId:instance.id, phaseId:instance.phaseId, abilityUses:usesOf(instance.abilityUses) };
+      if (instance) return { item, creature:entry.template, state:instance.resourceState || {}, encounterId:encounter!.id, instanceId:instance.id, phaseId:instance.phaseId, abilityUses:usesOf(instance.abilityUses), temporaryHp:number(instance.temporaryHp) };
     }
     return null;
   }
   if (!raw.template || typeof raw.template !== "object") return null;
-  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses) };
+  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp) };
 }
 
 /** Applies a change to the linked creature, wherever its state lives (encounter instance or the token itself). */
@@ -130,11 +130,12 @@ async function mutateLinked(itemId: string, change: (draft: Draft, creature: Cre
       if (instance) { target = instance; template = entry.template; break; }
     }
     if (!target) throw new Error("Encounter instance was not found");
-    const draft: Draft = { state:Object.assign({}, target.resourceState || {}), phaseId:target.phaseId, abilityUses:usesOf(target.abilityUses) };
+    const draft: Draft = { state:Object.assign({}, target.resourceState || {}), phaseId:target.phaseId, abilityUses:usesOf(target.abilityUses), temporaryHp:number(target.temporaryHp) };
     change(draft, template);
     target.resourceState = draft.state;
     target.phaseId = draft.phaseId;
     target.abilityUses = draft.abilityUses;
+    target.temporaryHp = draft.temporaryHp;
     await OBR.scene.setMetadata({ [SCENE_KEY]:data });
   } else {
     const found = await OBR.scene.items.getItems([itemId]);
@@ -143,9 +144,9 @@ async function mutateLinked(itemId: string, change: (draft: Draft, creature: Cre
     await OBR.scene.items.updateItems([token], (drafts) => {
       for (const target of drafts) {
         const raw = obj(target.metadata[INSTANCE_KEY]);
-        const draft: Draft = { state:Object.assign({}, obj(raw.resourceState)) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses) };
+        const draft: Draft = { state:Object.assign({}, obj(raw.resourceState)) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp) };
         change(draft, (raw.template || linked.creature) as Creature);
-        target.metadata[INSTANCE_KEY] = Object.assign({}, raw, { resourceState:draft.state, phaseId:draft.phaseId, abilityUses:draft.abilityUses });
+        target.metadata[INSTANCE_KEY] = Object.assign({}, raw, { resourceState:draft.state, phaseId:draft.phaseId, abilityUses:draft.abilityUses, temporaryHp:draft.temporaryHp });
       }
     });
   }
@@ -209,6 +210,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     const theme = elementalTheme(creature);
     const health = healthResource(creature);
     const healthState = health ? normalizeState(health, linked.state[health.id]) : null;
+    const temporaryHp = number(linked.temporaryHp);
     const phases = creature.phases || [];
     const phase = phases.find((item) => item.id === linked.phaseId) || phases[0];
     const others = (creature.resources || []).filter((item) => !health || item.id !== health.id);
@@ -217,6 +219,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
 
     const vitals = health && healthState
       ? '<section class="mc-vitals' + (flash ? " is-" + flash : "") + '">' + bar(health.name, healthState.current, healthState.maximum) +
+        '<div class="mc-temp-hp"><div class="mc-temp-hp-label"><span>' + tr(language, "temporaryHp") + '</span><strong>+' + temporaryHp + '</strong></div><div class="mc-temp-hp-controls"><input id="mc-temporary-hp" type="number" min="0" step="1" value="' + temporaryHp + '" aria-label="' + tr(language, "temporaryHp") + '"/><button type="button" data-act="set-temp">' + tr(language, "setTemporaryHp") + '</button></div></div>' +
         '<div class="mc-adjust"><div class="mc-chips mc-chips-hurt">' +
         [-10, -5, -1].map((v) => '<button type="button" data-act="delta" data-delta="' + v + '">' + String(v).replace("-", "−") + '</button>').join("") +
         '</div><input id="mc-adjust" type="number" step="1" placeholder="±" aria-label="' + tr(language, "damage") + '"/><div class="mc-chips mc-chips-heal">' +
@@ -259,7 +262,14 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     return run((draft, creature) => {
       const resource = healthResource(creature); if (!resource) return;
       const state = normalizeState(resource, draft.state[resource.id]);
-      state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + delta));
+      if (delta < 0) {
+        const incomingDamage = Math.abs(delta);
+        const absorbed = Math.min(number(draft.temporaryHp), incomingDamage);
+        draft.temporaryHp = Math.max(0, number(draft.temporaryHp) - absorbed);
+        state.current = Math.max(0, state.current - (incomingDamage - absorbed));
+      } else {
+        state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + delta));
+      }
       draft.state[resource.id] = state;
     }, delta < 0 ? "hit" : "heal").then(() => {
       const input = app.querySelector<HTMLInputElement>("#mc-adjust"); input?.focus();
@@ -274,6 +284,12 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (act === "sheet") { void openFullSheet(itemId); return; }
     if (act === "delta") { void adjustHealth(Number(target.dataset.delta)); return; }
     if (act === "apply") { const input = app.querySelector<HTMLInputElement>("#mc-adjust"); void adjustHealth(Number(input?.value || 0)); return; }
+    if (act === "set-temp") {
+      const input = app.querySelector<HTMLInputElement>("#mc-temporary-hp");
+      const value = number(input?.value);
+      void run((draft) => { draft.temporaryHp = value; });
+      return;
+    }
     if (act === "phase") { const phaseId = target.dataset.phase || ""; void run((draft) => { draft.phaseId = phaseId; }); return; }
     if (act === "toggle") {
       const resourceId = target.dataset.res || "";
@@ -315,6 +331,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
   app.onkeydown = (event) => {
     const input = event.target as HTMLInputElement;
     if (input && input.id === "mc-adjust" && event.key === "Enter") { event.preventDefault(); void adjustHealth(Number(input.value)); }
+    if (input && input.id === "mc-temporary-hp" && event.key === "Enter") { event.preventDefault(); app.querySelector<HTMLElement>("[data-act='set-temp']")?.click(); }
   };
   app.onchange = (event) => {
     const input = event.target as HTMLInputElement;

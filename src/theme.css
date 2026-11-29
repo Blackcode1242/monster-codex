@@ -731,3 +731,41 @@ body.map-popover-mode::before { display: none; }
 .hud-settings-readonly { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(220,185,107,.09); color: var(--gold-1); font: 600 12px/1.4 var(--f-ui); }
 .hud-settings-dialog .dialog-actions { padding: 14px 20px 18px; border-top: 1px solid var(--gold-line); }
 .hud-settings-dialog button[hidden] { display: none !important; }
+
+
+/* 0.6.9 — temporary health and encounter batch damage */
+.mc-temp-hp {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--element) 34%, transparent);
+  border-radius: 10px; background: rgba(0, 0, 0, .16);
+}
+.mc-temp-hp-label { display: grid; gap: 3px; color: var(--muted); font: 600 10px/1.2 var(--f-ui); }
+.mc-temp-hp-label strong { color: var(--element-ink); font: 800 15px/1 var(--f-ui); }
+.mc-temp-hp-controls { display: flex; align-items: center; gap: 6px; }
+.mc-temp-hp-controls input {
+  width: 66px; min-width: 0; padding: 7px 8px; border: 1px solid var(--line);
+  border-radius: 8px; background: rgba(0, 0, 0, .24); color: var(--text); font: 700 12px/1 var(--f-ui);
+}
+.mc-temp-hp-controls button {
+  padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--element) 48%, transparent);
+  border-radius: 8px; background: color-mix(in srgb, var(--element) 18%, transparent);
+  color: var(--element-ink); font: 700 10px/1 var(--f-ui); cursor: pointer;
+}
+.encounter-batch-damage {
+  display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  margin: 12px 0; padding: 13px; border: 1px solid rgba(204, 112, 91, .28);
+  border-radius: 14px; background: linear-gradient(135deg, rgba(130, 45, 38, .13), rgba(255, 255, 255, .018));
+}
+.encounter-batch-copy { min-width: 180px; flex: 1 1 180px; }
+.encounter-batch-copy h3 { margin: 0 0 5px; color: var(--gold-2); font: 700 11px/1.2 var(--f-display); letter-spacing: .16em; text-transform: uppercase; }
+.encounter-batch-copy p { margin: 0; color: var(--muted); font: 400 10px/1.45 var(--f-ui); }
+.encounter-batch-controls { display: flex; align-items: end; gap: 8px; flex: 0 1 auto; }
+.encounter-batch-controls label { display: grid; gap: 5px; color: var(--muted); font: 600 9px/1 var(--f-ui); text-transform: uppercase; letter-spacing: .12em; }
+.encounter-batch-controls input { width: 70px; padding: 9px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0,0,0,.22); color: var(--text); font: 700 13px/1 var(--f-ui); }
+.encounter-batch-controls .button { min-height: 34px; padding: 0 12px; }
+@media (max-width: 560px) {
+  .encounter-batch-damage { align-items: stretch; }
+  .encounter-batch-controls { justify-content: stretch; }
+  .encounter-batch-controls label { flex: 1; }
+  .encounter-batch-controls input { width: 100%; }
+}

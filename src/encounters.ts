@@ -19,7 +19,7 @@ export type CreatureRecord = {
 
 type Language = "pt" | "es" | "en";
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string };
+type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number };
 type EncounterEntry = { id: string; templateId: string; template: CreatureRecord; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; createdAt: number; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
@@ -42,6 +42,7 @@ const words: Record<Language, Record<string, string>> = {
     preserve:"Preservar estado", discard:"Descartar instâncias", endTitle:"Como deseja encerrar este encontro?",
     preserveHelp:"Guarda recursos e vínculos dos tokens para continuar em outra ocasião.",
     discardHelp:"Remove as instâncias e seus vínculos, mas mantém as criaturas preparadas para serem geradas novamente.",
+    batchDamage:"Dano em lote", batchDamageHelp:"Selecione no mapa os tokens deste encontro que devem receber o dano.", damageAmount:"Dano", applyDamage:"Aplicar dano", batchNoSelection:"Selecione os tokens no mapa antes de aplicar o dano.", batchNoTargets:"Nenhum token selecionado deste encontro possui uma barra de vida.", batchDamageAsk:"Aplicar {damage} de dano a {count} token(s) selecionado(s)?", batchDamageResult:"Dano aplicado a {count} token(s). {ignored} selecionado(s) ignorado(s).",
     cancel:"Cancelar", confirm:"Confirmar", deleteAsk:"Excluir este encontro e remover seus vínculos com tokens? Os modelos da biblioteca serão preservados.",
     tokenSelect:"Selecione exatamente um token de personagem no mapa.", notCharacter:"O item selecionado não é um token da camada de personagens.",
     overwrite:"Este token já está vinculado a outra ficha. Deseja substituir o vínculo?",
@@ -72,6 +73,7 @@ const words: Record<Language, Record<string, string>> = {
     preserve:"Preservar estado", discard:"Descartar instancias", endTitle:"¿Cómo deseas finalizar este encuentro?",
     preserveHelp:"Guarda los recursos y vínculos de los tokens para continuar en otra ocasión.",
     discardHelp:"Elimina las instancias y sus vínculos, pero conserva las criaturas preparadas para generarlas de nuevo.",
+    batchDamage:"Daño en lote", batchDamageHelp:"Selecciona en el mapa los tokens de este encuentro que recibirán el daño.", damageAmount:"Daño", applyDamage:"Aplicar daño", batchNoSelection:"Selecciona los tokens en el mapa antes de aplicar el daño.", batchNoTargets:"Ningún token seleccionado de este encuentro tiene una barra de vida.", batchDamageAsk:"¿Aplicar {damage} de daño a {count} token(s) seleccionado(s)?", batchDamageResult:"Daño aplicado a {count} token(s). Se ignoraron {ignored} selección(es).",
     cancel:"Cancelar", confirm:"Confirmar", deleteAsk:"¿Eliminar este encuentro y quitar sus vínculos con los tokens? Los modelos de la biblioteca se conservarán.",
     tokenSelect:"Selecciona exactamente un token de personaje en el mapa.", notCharacter:"El elemento seleccionado no es un token de la capa de personajes.",
     overwrite:"Este token ya está vinculado a otra ficha. ¿Deseas reemplazar el vínculo?",
@@ -102,6 +104,7 @@ const words: Record<Language, Record<string, string>> = {
     preserve:"Preserve state", discard:"Discard instances", endTitle:"How would you like to end this encounter?",
     preserveHelp:"Keep resources and token links so you can continue later.",
     discardHelp:"Remove instances and token links, but keep the prepared creature templates for regeneration.",
+    batchDamage:"Batch damage", batchDamageHelp:"Select the tokens from this encounter on the map before applying damage.", damageAmount:"Damage", applyDamage:"Apply damage", batchNoSelection:"Select tokens on the map before applying damage.", batchNoTargets:"None of the selected tokens from this encounter has a health bar.", batchDamageAsk:"Apply {damage} damage to {count} selected token(s)?", batchDamageResult:"Damage applied to {count} token(s). Ignored selections: {ignored}.",
     cancel:"Cancel", confirm:"Confirm", deleteAsk:"Delete this encounter and remove its token links? Library templates will be preserved.",
     tokenSelect:"Select exactly one character token on the map.", notCharacter:"The selected item is not a token on the character layer.",
     overwrite:"This token is already linked to another sheet. Replace the link?",
@@ -179,6 +182,7 @@ function normalizeSceneData(raw: unknown): SceneData {
             tokenId: typeof instance.tokenId === "string" ? instance.tokenId : undefined,
             resourceState: asObject(instance.resourceState) as Record<string, ResourceState>,
             abilityUses: asObject(instance.abilityUses) as Record<string, number>,
+            temporaryHp: typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
             phaseId: typeof instance.phaseId === "string" ? instance.phaseId : undefined
           };
         })
@@ -270,6 +274,64 @@ export async function renderEncounterManager(
     }
   }
 
+  async function applyBatchDamage(encounterId: string, damage: number): Promise<void> {
+    try {
+      const selection = await OBR.player.getSelection();
+      if (!selection || !selection.length) { notice = tr(language, "batchNoSelection"); paint(); return; }
+      const selectedItems = await OBR.scene.items.getItems(selection);
+      const selectedBindings = new Map<string, Record<string, unknown>>();
+      selectedItems.forEach(function (item) {
+        if (item.layer === "CHARACTER") selectedBindings.set(item.id, asObject(item.metadata[INSTANCE_KEY]));
+      });
+      const latest = await readSceneData();
+      const targetEncounter = latest.encounters.find(function (item) { return item.id === encounterId; });
+      if (!targetEncounter || latest.activeEncounterId !== encounterId || targetEncounter.status !== "active") {
+        notice = tr(language, "batchNoTargets"); paint(); return;
+      }
+      let applied = 0;
+      targetEncounter.entries.forEach(function (entry) {
+        const health = entry.template.resources.find(function (resource) { return resource.isHealth && resource.kind === "bar"; })
+          || entry.template.resources.find(function (resource) { return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim()); })
+          || entry.template.resources.find(function (resource) { return resource.kind === "bar"; });
+        if (!health) return;
+        entry.instances.forEach(function (instance) {
+          const tokenId = instance.tokenId || "";
+          const binding = selectedBindings.get(tokenId);
+          if (!binding || binding.encounterId !== encounterId || binding.instanceId !== instance.id) return;
+          const states = instance.resourceState || (instance.resourceState = {});
+          const raw = asObject(states[health.id]);
+          const currentValue = Number(raw.current === undefined ? health.current : raw.current);
+          const maximumValue = Number(raw.maximum === undefined ? health.maximum : raw.maximum);
+          const current = Number.isFinite(currentValue) ? Math.max(0, currentValue) : Math.max(0, health.current);
+          const maximum = Number.isFinite(maximumValue) ? Math.max(0, maximumValue) : Math.max(0, health.maximum);
+          const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
+          const absorbed = Math.min(temporary, damage);
+          const remaining = damage - absorbed;
+          instance.temporaryHp = temporary - absorbed;
+          states[health.id] = {
+            current:Math.max(0, current - remaining),
+            maximum,
+            value:typeof raw.value === "string" ? raw.value : health.value,
+            enabled:typeof raw.enabled === "boolean" ? raw.enabled : health.enabled
+          };
+          applied += 1;
+        });
+      });
+      if (!applied) { notice = tr(language, "batchNoTargets"); paint(); return; }
+      const ignored = Math.max(0, selection.length - applied);
+      const ask = tr(language, "batchDamageAsk").replace("{damage}", String(damage)).replace("{count}", String(applied));
+      if (!confirm(ask)) return;
+      await writeSceneData(latest);
+      data = latest;
+      notice = tr(language, "batchDamageResult").replace("{count}", String(applied)).replace("{ignored}", String(ignored));
+      paint();
+    } catch (error) {
+      console.error("Monster Codex: batch damage failed.", error);
+      notice = tr(language, "saveError");
+      paint();
+    }
+  }
+
   function paint(): void {
     const selected = data.encounters.find(function (encounter) { return encounter.id === selectedId; }) || null;
     if (!selected && data.encounters.length) selectedId = data.encounters[0].id;
@@ -309,6 +371,7 @@ export async function renderEncounterManager(
         ? '<button class="button button-danger" id="enc-end" type="button">' + tr(language, "end") + '</button>'
         : '<button class="button button-primary" id="enc-activate" type="button">' + tr(language, "activate") + '</button>';
       detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' +
+        (isActive ? '<section class="encounter-batch-damage"><div class="encounter-batch-copy"><h3>' + tr(language, "batchDamage") + '</h3><p>' + tr(language, "batchDamageHelp") + '</p></div><div class="encounter-batch-controls"><label><span>' + tr(language, "damageAmount") + '</span><input id="enc-batch-damage-value" type="number" min="1" step="1" value="1"/></label><button class="button button-danger" id="enc-batch-damage" type="button">' + tr(language, "applyDamage") + '</button></div></section>' : '') +
         '<section class="encounter-add-section"><h3>' + tr(language, "addCreature") + '</h3><div class="encounter-add-row">' + selectControl + '<label class="quantity-control"><span>' + tr(language, "quantity") + '</span><input id="enc-quantity" type="number" min="1" max="40" value="1"/></label><button class="button button-primary" id="enc-add" type="button">' + tr(language, "add") + '</button></div>' +
         '<div class="encounter-token-add"><p>' + tr(language, "tokenHelp") + '</p><button class="button button-quiet" id="enc-add-token" type="button">' + tr(language, "addToken") + '</button></div></section>' +
         '<section class="encounter-roster"><div class="encounter-section-heading"><h3>' + tr(language, "creatures") + '</h3><span>' + current.entries.length + '</span></div>' + entryMarkup + '</section>' +
@@ -423,6 +486,13 @@ export async function renderEncounterManager(
       const creature = creatures.find(function (item) { return item.id === creatureId; });
       if (!creature) return;
       void addSelectedTokenToEncounter(current.id, creature, paint, function (message) { notice = message; paint(); }, language);
+    });
+
+    document.querySelector("#enc-batch-damage")?.addEventListener("click", function () {
+      if (!current || !isActive) return;
+      const damage = Number(document.querySelector<HTMLInputElement>("#enc-batch-damage-value")?.value || 0);
+      if (!Number.isFinite(damage) || damage <= 0) return;
+      void applyBatchDamage(current.id, Math.floor(damage));
     });
 
     document.querySelectorAll<HTMLButtonElement>("[data-link-instance]").forEach(function (button) {
