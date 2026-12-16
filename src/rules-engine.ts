@@ -36,6 +36,7 @@ export type ActiveCondition = {
   appliedRound: number;
   stateResourceId?: string;
   previousStateValue?: string;
+  stateValue?: string;
 };
 export type RuleAbility = {
   id: string;
@@ -67,25 +68,28 @@ export type RuleCreature = {
   resources: RuleResource[];
   abilities: RuleAbility[];
   conditions: ConditionDefinition[];
+  attributes?: Array<{ id: string; label: string; value: string }>;
 };
 
 function safeNumber(value: unknown, fallback = 0): number {
-  const numberValue = Number(value);
-  return Number.isFinite(numberValue) ? numberValue : fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 function clamp(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
   return Math.min(maximum, Math.max(minimum, Math.floor(value)));
 }
+function freshId(prefix: string): string {
+  return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
 export function normalizeCondition(value: unknown): ConditionDefinition {
   const row = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
-  const stacking = row.stacking === "stack" || row.stacking === "replace" ? row.stacking : "refresh";
   return {
-    id:typeof row.id === "string" && row.id ? row.id : "condition-" + Math.random().toString(36).slice(2),
+    id:typeof row.id === "string" && row.id ? row.id : freshId("condition"),
     name:typeof row.name === "string" ? row.name : "",
     description:typeof row.description === "string" ? row.description : "",
     icon:typeof row.icon === "string" && row.icon ? row.icon.slice(0, 4) : "✦",
     durationRounds:Math.max(0, Math.floor(safeNumber(row.durationRounds))),
-    stacking,
+    stacking:row.stacking === "stack" || row.stacking === "replace" ? row.stacking : "refresh",
     stateResourceId:typeof row.stateResourceId === "string" ? row.stateResourceId : "",
     stateValue:typeof row.stateValue === "string" ? row.stateValue : ""
   };
@@ -95,7 +99,7 @@ export function normalizeActiveConditions(value: unknown): ActiveCondition[] {
   return value.filter((item) => typeof item === "object" && item !== null).map((item) => {
     const row = item as Record<string, unknown>;
     return {
-      id:typeof row.id === "string" ? row.id : "active-" + Math.random().toString(36).slice(2),
+      id:typeof row.id === "string" && row.id ? row.id : freshId("active"),
       conditionId:typeof row.conditionId === "string" ? row.conditionId : "",
       name:typeof row.name === "string" ? row.name : "Condição",
       description:typeof row.description === "string" ? row.description : "",
@@ -104,12 +108,29 @@ export function normalizeActiveConditions(value: unknown): ActiveCondition[] {
       stacks:Math.max(1, Math.floor(safeNumber(row.stacks, 1))),
       appliedRound:Math.max(0, Math.floor(safeNumber(row.appliedRound))),
       stateResourceId:typeof row.stateResourceId === "string" ? row.stateResourceId : "",
-      previousStateValue:typeof row.previousStateValue === "string" ? row.previousStateValue : undefined
+      previousStateValue:typeof row.previousStateValue === "string" ? row.previousStateValue : undefined,
+      stateValue:typeof row.stateValue === "string" ? row.stateValue : undefined
     };
   });
 }
 
-/** Safely evaluates arithmetic-only calculated resources. References use @{resourceId} or @{attributeId}. */
+export function normalizeResourceState(resource: RuleResource, raw?: Partial<RuleResourceState>): RuleResourceState {
+  const current = raw && Number.isFinite(Number(raw.current)) ? Number(raw.current) : resource.current;
+  const maximum = raw && Number.isFinite(Number(raw.maximum)) ? Number(raw.maximum) : resource.maximum;
+  return {
+    current:Math.max(0, Math.min(maximum || Number.MAX_SAFE_INTEGER, current)),
+    maximum:Math.max(0, maximum),
+    value:typeof raw?.value === "string" ? raw.value : resource.value || "",
+    enabled:typeof raw?.enabled === "boolean" ? raw.enabled : Boolean(resource.enabled)
+  };
+}
+export function resourceNumericValue(resource: RuleResource, state: RuleResourceState): number {
+  if (resource.kind === "number") return safeNumber(state.value);
+  if (resource.kind === "bar" || resource.kind === "clock" || resource.kind === "charges" || resource.kind === "countdown" || resource.kind === "dicePool") return safeNumber(state.current);
+  return safeNumber(state.value);
+}
+
+/** Arithmetic-only calculated resources. References use @{resourceId} or @{attributeId/label}. */
 export function evaluateCalculatedValue(
   formula: string,
   resources: RuleResource[],
@@ -119,12 +140,7 @@ export function evaluateCalculatedValue(
   if (!formula || formula.length > 120) return null;
   const resolved = formula.replace(/@\{([^}]+)\}/g, (_match, id: string) => {
     const resource = resources.find((item) => item.id === id);
-    if (resource) {
-      const state = states[id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
-      const value = resource.kind === "bar" || resource.kind === "clock" || resource.kind === "charges" || resource.kind === "countdown" || resource.kind === "dicePool"
-        ? state.current : Number(state.value);
-      return Number.isFinite(value) ? String(value) : "0";
-    }
+    if (resource) return String(resourceNumericValue(resource, normalizeResourceState(resource, states[id])));
     const attribute = attributes.find((item) => item.id === id || item.label.toLowerCase() === id.toLowerCase());
     return attribute ? String(safeNumber(attribute.value)) : "0";
   });
@@ -171,22 +187,33 @@ export function evaluateCalculatedValue(
   }
 }
 
+function restoreConditionState(instance: RuleInstance, condition: ActiveCondition): void {
+  if (!condition.stateResourceId || condition.previousStateValue === undefined) return;
+  const state = instance.resourceState[condition.stateResourceId];
+  if (state && state.value === condition.stateValue) state.value = condition.previousStateValue;
+}
 export function applyCondition(
   instance: RuleInstance,
   definition: ConditionDefinition,
   currentRound: number
 ): { applied: boolean; message: string } {
+  if (!instance.activeConditions) instance.activeConditions = [];
+  if (!instance.resourceState) instance.resourceState = {};
   const existing = instance.activeConditions.find((item) => item.conditionId === definition.id);
-  if (existing && definition.stacking === "replace") {
-    instance.activeConditions = instance.activeConditions.filter((item) => item.conditionId !== definition.id);
-  } else if (existing && definition.stacking === "stack") {
+  if (existing && definition.stacking === "stack") {
     existing.stacks += 1;
     if (definition.durationRounds > 0) existing.remainingRounds = Math.max(existing.remainingRounds || 0, definition.durationRounds);
+    existing.appliedRound = currentRound;
     return { applied:true, message:definition.name + " ×" + existing.stacks };
-  } else if (existing) {
+  }
+  if (existing && definition.stacking === "refresh") {
     existing.remainingRounds = definition.durationRounds > 0 ? definition.durationRounds : null;
     existing.appliedRound = currentRound;
     return { applied:true, message:definition.name + " (duração renovada)" };
+  }
+  if (existing && definition.stacking === "replace") {
+    restoreConditionState(instance, existing);
+    instance.activeConditions = instance.activeConditions.filter((item) => item.id !== existing.id);
   }
   const previousState = definition.stateResourceId
     ? instance.resourceState[definition.stateResourceId]?.value
@@ -196,7 +223,7 @@ export function applyCondition(
     if (state) state.value = definition.stateValue;
   }
   instance.activeConditions.push({
-    id:"active-" + Math.random().toString(36).slice(2),
+    id:freshId("active"),
     conditionId:definition.id,
     name:definition.name,
     description:definition.description,
@@ -205,19 +232,16 @@ export function applyCondition(
     stacks:1,
     appliedRound:currentRound,
     stateResourceId:definition.stateResourceId || "",
-    previousStateValue:previousState
+    previousStateValue:previousState,
+    stateValue:definition.stateValue
   });
   return { applied:true, message:definition.name + " aplicada" };
 }
-
 export function removeCondition(instance: RuleInstance, activeId: string): boolean {
   const index = instance.activeConditions.findIndex((item) => item.id === activeId);
   if (index < 0) return false;
   const [removed] = instance.activeConditions.splice(index, 1);
-  if (removed.stateResourceId && removed.previousStateValue !== undefined) {
-    const state = instance.resourceState[removed.stateResourceId];
-    if (state && state.value === (removed.stateValue || state.value)) state.value = removed.previousStateValue;
-  }
+  restoreConditionState(instance, removed);
   return true;
 }
 
@@ -229,90 +253,104 @@ export function executeAbility(
   currentRound: number
 ): ActionExecutionResult {
   if (ability.mode === "info" || !ability.mode) return { ok:false, message:"Esta habilidade é apenas informativa." };
-  if (!instance.resourceState) instance.resourceState = {};
-  if (!instance.abilityUses) instance.abilityUses = {};
-  if (!instance.activeConditions) instance.activeConditions = [];
+  const draft = JSON.parse(JSON.stringify(instance)) as RuleInstance;
+  if (!draft.resourceState) draft.resourceState = {};
+  if (!draft.abilityUses) draft.abilityUses = {};
+  if (!draft.activeConditions) draft.activeConditions = [];
   const resources = creature.resources || [];
-  if (ability.mode === "resource" || (ability.cost && ability.resourceId)) {
-    const resource = resources.find((item) => item.id === ability.resourceId);
-    if (!resource) return { ok:false, message:"O recurso de custo não está configurado." };
-    const state = instance.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
-    const cost = clamp(safeNumber(ability.cost));
-    const available = resource.kind === "number" ? safeNumber(state.value) : state.current;
-    if (available < cost) return { ok:false, message:"Recurso insuficiente: " + resource.name + "." };
-    if (resource.kind === "number") state.value = String(available - cost);
-    else state.current = available - cost;
-    instance.resourceState[resource.id] = state;
-  }
   let roll: DiceRoll | undefined;
   if (ability.mode === "roll" || (ability.rollFormula && ability.mode === "effect")) {
     try { roll = rollDice(ability.rollFormula || "1d20", safeNumber(ability.rollBonus)); }
     catch { return { ok:false, message:"A fórmula de rolagem é inválida." }; }
   }
+  if (ability.mode === "resource" || (ability.cost && ability.resourceId)) {
+    const resource = resources.find((item) => item.id === ability.resourceId);
+    if (!resource) return { ok:false, message:"O recurso de custo não está configurado." };
+    const state = normalizeResourceState(resource, draft.resourceState[resource.id]);
+    const cost = clamp(safeNumber(ability.cost));
+    const available = resourceNumericValue(resource, state);
+    if (available < cost) return { ok:false, message:"Recurso insuficiente: " + resource.name + "." };
+    if (resource.kind === "number") state.value = String(available - cost);
+    else state.current = available - cost;
+    draft.resourceState[resource.id] = state;
+  }
   if (ability.mode === "effect") {
     const value = safeNumber(ability.effectValue);
     if (ability.effectTarget === "condition") {
-      const condition = creature.conditions.find((item) => item.id === ability.conditionId);
+      const condition = (creature.conditions || []).find((item) => item.id === ability.conditionId);
       if (!condition) return { ok:false, message:"A condição escolhida não existe mais na ficha." };
-      const applied = applyCondition(instance, Object.assign({}, condition, { durationRounds:ability.effectDurationRounds ?? condition.durationRounds }), currentRound);
-      instance.abilityUses[ability.id] += 1;
+      const applied = applyCondition(draft, Object.assign({}, condition, {
+        durationRounds:ability.effectDurationRounds !== undefined ? ability.effectDurationRounds : condition.durationRounds
+      }), currentRound);
+      draft.abilityUses[ability.id] = safeNumber(draft.abilityUses[ability.id]) + 1;
+      Object.assign(instance, draft);
       return { ok:true, message:applied.message + (roll ? " · " + formatDiceRoll(roll, ability.rollOutput || "sum") : ""), roll };
     }
-    if (ability.effectTarget === "temporaryHp") instance.temporaryHp = ability.effectOperation === "set" ? value : safeNumber(instance.temporaryHp) + value;
-    else if (ability.effectTarget === "damageReduction") instance.damageReduction = ability.effectOperation === "set" ? value : safeNumber(instance.damageReduction) + value;
-    else if (ability.effectTarget === "resource") {
+    if (ability.effectTarget === "temporaryHp") {
+      draft.temporaryHp = ability.effectOperation === "set" ? Math.max(0, value) : Math.max(0, safeNumber(draft.temporaryHp) + value);
+    } else if (ability.effectTarget === "damageReduction") {
+      draft.damageReduction = ability.effectOperation === "set" ? Math.max(0, value) : Math.max(0, safeNumber(draft.damageReduction) + value);
+    } else if (ability.effectTarget === "resource") {
       const resource = resources.find((item) => item.id === ability.effectResourceId);
       if (!resource) return { ok:false, message:"O recurso de efeito não está configurado." };
-      const state = instance.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+      const state = normalizeResourceState(resource, draft.resourceState[resource.id]);
       if (ability.effectOperation === "toggle" && resource.kind === "toggle") state.enabled = !state.enabled;
       else if (resource.kind === "number") {
         const current = safeNumber(state.value);
         state.value = String(ability.effectOperation === "set" ? value : current + value);
+      } else if (resource.kind === "state") {
+        state.value = String(ability.effectValue ?? "");
       } else {
         state.current = clamp(ability.effectOperation === "set" ? value : state.current + value, 0, state.maximum || Number.MAX_SAFE_INTEGER);
       }
-      instance.resourceState[resource.id] = state;
+      draft.resourceState[resource.id] = state;
     }
   }
-  instance.abilityUses[ability.id] = safeNumber(instance.abilityUses[ability.id]) + 1;
+  draft.abilityUses[ability.id] = safeNumber(draft.abilityUses[ability.id]) + 1;
+  Object.assign(instance, draft);
   const rollText = roll ? " · " + formatDiceRoll(roll, ability.rollOutput || "sum") : "";
   return { ok:true, message:ability.name + " executada" + rollText, roll };
 }
 
-/** Advances a round without initiative order: countdowns tick and timed conditions expire. */
+/** Finishes the previous round, ticks counters and conditions, then opens the next round. */
 export function advanceRoundState(
   encounter: { round?: number; entries: Array<{ template: RuleCreature; instances: Array<RuleInstance> }> }
 ): { round: number; expired: string[]; ticked: string[]; triggered: string[] } {
-  const round = Math.max(0, Math.floor(safeNumber(encounter.round))) + 1;
-  encounter.round = round;
   const expired: string[] = [];
   const ticked: string[] = [];
   const triggered: string[] = [];
+  const currentRound = Math.max(1, Math.floor(safeNumber(encounter.round, 1)));
+  const runTriggers = (trigger: "roundStart" | "roundEnd", round: number): void => {
+    encounter.entries.forEach((entry) => entry.instances.forEach((instance) => {
+      (entry.template.abilities || []).filter((ability) => ability.trigger === trigger).forEach((ability) => {
+        const result = executeAbility(ability, entry.template, instance, round);
+        if (result.ok) triggered.push(entry.template.name + ": " + ability.name);
+      });
+    }));
+  };
+  runTriggers("roundEnd", currentRound);
   encounter.entries.forEach((entry) => entry.instances.forEach((instance) => {
-    (entry.template.resources || []).filter((resource) => resource.kind === "countdown").forEach((resource) => {
-      const state = instance.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+    if (!instance.resourceState) instance.resourceState = {};
+    if (!instance.activeConditions) instance.activeConditions = [];
+    (entry.template.resources || []).filter((resource) => resource.kind === "countdown" && resource.roundDecrement !== 0).forEach((resource) => {
+      const state = normalizeResourceState(resource, instance.resourceState[resource.id]);
       const before = state.current;
       state.current = clamp(before - Math.max(1, safeNumber(resource.roundDecrement, 1)));
       instance.resourceState[resource.id] = state;
-      if (before > 0) ticked.push(entry.template.resources.find((item) => item.id === resource.id)?.name || resource.name);
+      if (before > 0 && state.current !== before) ticked.push(entry.template.name + ": " + resource.name);
     });
-    instance.activeConditions = (instance.activeConditions || []).filter((condition) => {
+    instance.activeConditions = instance.activeConditions.filter((condition) => {
       if (condition.remainingRounds === null) return true;
       condition.remainingRounds = Math.max(0, condition.remainingRounds - 1);
       if (condition.remainingRounds === 0) {
-        expired.push(condition.name);
-        if (condition.stateResourceId && condition.previousStateValue !== undefined) {
-          const state = instance.resourceState[condition.stateResourceId];
-          if (state) state.value = condition.previousStateValue;
-        }
+        expired.push(entry.template.name + ": " + condition.name);
+        restoreConditionState(instance, condition);
         return false;
       }
       return true;
     });
-    (entry.template.abilities || []).filter((ability) => ability.trigger === "roundStart" || ability.trigger === "roundEnd").forEach((ability) => {
-      const result = executeAbility(ability, entry.template, instance, round);
-      if (result.ok) triggered.push(entry.template.name + ": " + ability.name);
-    });
   }));
-  return { round, expired, ticked, triggered };
+  encounter.round = currentRound + 1;
+  runTriggers("roundStart", encounter.round);
+  return { round:encounter.round, expired, ticked, triggered };
 }
