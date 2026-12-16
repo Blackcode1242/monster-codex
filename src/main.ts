@@ -7,21 +7,21 @@ import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./u
 import { setupMapHealthHud } from "./map-hud";
 import { rollDice, formatDiceRoll } from "./dice";
 import { normalizeDamageDefense, formatDamageTypes, parseDamageTypes, damageTypeLabel, damageTypeOptions, type DamageDefenseProfile } from "./rules";
-import { executeAbility, evaluateCalculatedValue, normalizeCondition, normalizeActiveConditions, applyCondition, removeCondition, type ConditionDefinition, type ActiveCondition } from "./rules-engine";
+import { executeAbility, evaluateCalculatedValue } from "./rules-engine";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state";
 type Attribute = { id: string; label: string; value: string };
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth: boolean; formula?: string; options?: string[]; roundDecrement?: number; diceSides?: number };
 type AbilityMode = "info" | "resource" | "roll" | "effect";
-type Ability = { id: string; name: string; description: string; mode: AbilityMode; resourceId: string; cost: number; rollFormula: string; rollOutput: "sum" | "individual"; rollBonus: number; effectTarget: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId: string; effectOperation: "add" | "set" | "toggle"; effectValue: number; conditionId?: string; effectDurationRounds?: number; trigger: "manual" | "roundStart" | "roundEnd"; target: "self" | "selected" | "all"; actionType?: "action" | "bonus" | "reaction" | "free" };
+type Ability = { id: string; name: string; description: string; mode: AbilityMode; resourceId: string; cost: number; rollFormula: string; rollOutput: "sum" | "individual"; rollBonus: number; effectTarget: "resource" | "temporaryHp" | "damageReduction"; effectResourceId: string; effectOperation: "add" | "set" | "toggle"; effectValue: number; trigger: "manual" | "roundStart" | "roundEnd"; target: "self" | "selected" | "all"; actionType?: "action" | "bonus" | "reaction" | "free" };
 type ElementTheme = "blood" | "death" | "knowledge" | "energy" | "custom";
 type SheetAppearance = { symbol: string; accentColor: string; font: "cinzel" | "serif" | "sans" | "fantasy" | "mono"; border: "ornate" | "clean" | "minimal"; background: "dark" | "parchment" };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; conditions: ConditionDefinition[]; appearance: SheetAppearance; damageReduction: { enabled: boolean; value: number }; damageDefense: DamageDefenseProfile; createdAt: number };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; appearance: SheetAppearance; damageReduction: { enabled: boolean; value: number }; damageDefense: DamageDefenseProfile; createdAt: number };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; activeConditions: ActiveCondition[]; abilityUses: Record<string, number>; damageReduction?: number; temporaryHp?: number };
+type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; abilityUses: Record<string, number>; damageReduction?: number; temporaryHp?: number };
 
-const VERSION = "0.9.1";
+const VERSION = "0.9.2";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -152,7 +152,6 @@ let selectedCategory = "Todas";
 let draftAttributes: Attribute[] = [];
 let draftResources: Resource[] = [];
 let draftAbilities: Ability[] = [];
-let draftConditions: ConditionDefinition[] = [];
 let draftImageUrl = "";
 let draftAppearance: SheetAppearance = { symbol:"", accentColor:"#dcb96b", font:"cinzel", border:"ornate", background:"dark" };
 
@@ -266,15 +265,14 @@ function normalizeResource(value: unknown): Resource {
 }
 function normalizeAbility(value: unknown): Ability {
   const row = (value || {}) as Record<string, unknown>;
-  const mode: AbilityMode = row.mode === "resource" || row.mode === "roll" || row.mode === "effect" ? row.mode : "info";
-  const effectTarget = row.effectTarget === "temporaryHp" || row.effectTarget === "damageReduction" || row.effectTarget === "condition" ? row.effectTarget : "resource";
+  const mode: AbilityMode = row.effectTarget === "condition" ? "info" : (row.mode === "resource" || row.mode === "roll" || row.mode === "effect" ? row.mode : "info");
+  const effectTarget = row.effectTarget === "temporaryHp" || row.effectTarget === "damageReduction" ? row.effectTarget : "resource";
   const effectOperation = row.effectOperation === "set" || row.effectOperation === "toggle" ? row.effectOperation : "add";
   return {
     id:text(row.id) || createId(), name:text(row.name), description:text(row.description), mode,
     resourceId:text(row.resourceId), cost:num(row.cost),
     rollFormula:text(row.rollFormula), rollOutput:row.rollOutput === "individual" ? "individual" : "sum", rollBonus:num(row.rollBonus),
     effectTarget, effectResourceId:text(row.effectResourceId), effectOperation, effectValue:num(row.effectValue),
-    conditionId:text(row.conditionId), effectDurationRounds:Math.max(0, num(row.effectDurationRounds)),
     trigger:row.trigger === "roundStart" || row.trigger === "roundEnd" ? row.trigger : "manual",
     target:row.target === "all" || row.target === "selected" ? row.target : "self",
     actionType:row.actionType === "bonus" || row.actionType === "reaction" || row.actionType === "free" ? row.actionType : "action"
@@ -294,7 +292,6 @@ function normalizeCreature(value: unknown): Creature | null {
     if (health) health.isHealth = true;
   }
   const abilities: Ability[] = uniqueById((Array.isArray(row.abilities) ? row.abilities : []).concat(legacyPhases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])).map(normalizeAbility).filter(function (item) { return Boolean(item.name); }));
-  const conditions: ConditionDefinition[] = Array.isArray(row.conditions) ? row.conditions.map(normalizeCondition).filter(function (item) { return Boolean(item.name); }) : [];
   const element = elementTheme(row.element, row.sheetPreset);
   const rawAppearance = (typeof row.appearance === "object" && row.appearance !== null ? row.appearance : {}) as Record<string, unknown>;
   const accent = text(rawAppearance.accentColor);
@@ -306,7 +303,7 @@ function normalizeCreature(value: unknown): Creature | null {
   const damageDefense = normalizeDamageDefense(row.damageDefense);
   return {
     id:text(row.id) || createId(), name:text(row.name), system:text(row.system), category:text(row.category),
-    description:text(row.description), imageUrl:text(row.imageUrl), element, attributes, resources, abilities, conditions,
+    description:text(row.description), imageUrl:text(row.imageUrl), element, attributes, resources, abilities,
     appearance, damageReduction:{ enabled:Boolean(rawReduction.enabled), value:num(rawReduction.value) }, damageDefense,
     createdAt:typeof row.createdAt === "number" ? row.createdAt : Date.now()
   };
@@ -343,7 +340,7 @@ function render(): void {
   visible.forEach(function (c) {
     const count = c.attributes.length + c.resources.length + c.abilities.length;
     const chip = function (glyph: string, label: string, n: number): string { return n ? '<span class="stat-chip" title="' + esc(label) + '"><i>' + glyph + '</i>' + n + '</span>' : ""; };
-    rows += '<article class="creature-card element-' + c.element + '"' + (c.element === "custom" ? ' style="' + sheetAppearanceVariables(c.appearance, true) + '"' : "") + ' data-element="' + c.element + '"><div class="card-art">' + portraitMarkup(c, "card-portrait") + '<span class="card-element"><i>' + (c.element === "custom" ? esc(c.appearance.symbol) : elementSymbol(c.element)) + '</i>' + esc(tr(c.element)) + '</span></div><div class="card-body"><h3>' + esc(c.name) + '</h3><p class="card-meta">' + esc([c.system || tr("unknownSystem"), c.category].filter(Boolean).join(" · ")) + '</p>' + (c.description ? '<p class="card-description">' + esc(c.description) + '</p>' : "") + '<div class="card-stats">' + chip("❖", tr("statAttributes"), c.attributes.length) + chip("▰", tr("statResources"), c.resources.length) + chip("✧", tr("statAbilities"), c.abilities.length) + chip("✧", tr("statConditions"), c.conditions.length) + '</div></div><div class="card-actions"><button class="card-open open-sheet" data-id="' + esc(c.id) + '" type="button">' + tr("openSheet") + ' <span>↗</span></button>' + (canManageCreatures ? '<button class="small-icon edit" data-id="' + esc(c.id) + '" type="button" title="' + tr("edit") + '">✎</button><button class="small-icon duplicate" data-duplicate-id="' + esc(c.id) + '" type="button" title="' + tr("duplicate") + '" aria-label="' + tr("duplicate") + '">⧉</button><button class="small-icon delete" data-id="' + esc(c.id) + '" type="button" title="' + tr("del") + '">×</button>' : '') + '</div></article>';
+    rows += '<article class="creature-card element-' + c.element + '"' + (c.element === "custom" ? ' style="' + sheetAppearanceVariables(c.appearance, true) + '"' : "") + ' data-element="' + c.element + '"><div class="card-art">' + portraitMarkup(c, "card-portrait") + '<span class="card-element"><i>' + (c.element === "custom" ? esc(c.appearance.symbol) : elementSymbol(c.element)) + '</i>' + esc(tr(c.element)) + '</span></div><div class="card-body"><h3>' + esc(c.name) + '</h3><p class="card-meta">' + esc([c.system || tr("unknownSystem"), c.category].filter(Boolean).join(" · ")) + '</p>' + (c.description ? '<p class="card-description">' + esc(c.description) + '</p>' : "") + '<div class="card-stats">' + chip("❖", tr("statAttributes"), c.attributes.length) + chip("▰", tr("statResources"), c.resources.length) + chip("✧", tr("statAbilities"), c.abilities.length) + '</div></div><div class="card-actions"><button class="card-open open-sheet" data-id="' + esc(c.id) + '" type="button">' + tr("openSheet") + ' <span>↗</span></button>' + (canManageCreatures ? '<button class="small-icon edit" data-id="' + esc(c.id) + '" type="button" title="' + tr("edit") + '">✎</button><button class="small-icon duplicate" data-duplicate-id="' + esc(c.id) + '" type="button" title="' + tr("duplicate") + '" aria-label="' + tr("duplicate") + '">⧉</button><button class="small-icon delete" data-id="' + esc(c.id) + '" type="button" title="' + tr("del") + '">×</button>' : '') + '</div></article>';
   });
   const empty = visible.length ? rows : (searchTerm || selectedCategory !== "Todas"
     ? '<div class="empty-state"><div class="empty-mark">⌕</div><h3>' + tr("noneFound") + '</h3><p>' + tr("noMatch") + '</p></div>'
@@ -353,7 +350,7 @@ function render(): void {
   '<dialog id="creature-dialog" class="codex-dialog creature-editor-dialog"><form id="creature-form" method="dialog"><div class="dialog-head"><div><h2 id="dialog-title">' + tr("editorNew") + '</h2></div><button type="button" class="dialog-close" id="dialog-close">×</button></div><nav class="editor-tabs"><button type="button" class="editor-tab is-active" data-editor-tab="identity">' + tr("editorIdentity") + '</button><button type="button" class="editor-tab" data-editor-tab="build">' + tr("editorBuild") + '</button><button type="button" class="editor-tab" data-editor-tab="abilities">' + tr("editorAbilities") + '</button><button type="button" class="editor-tab" data-editor-tab="appearance">' + tr("appearance") + '</button></nav><div class="editor-scroll"><input type="hidden" id="creature-id"/>' +
   '<section class="editor-panel is-active" data-editor-panel="identity"><div class="identity-editor-grid"><div class="portrait-editor"><div id="creature-portrait-preview" class="portrait-preview"><span>✧</span></div><strong>' + tr("portrait") + '</strong><p>' + tr("imageHelp") + '</p><div class="portrait-actions"><button type="button" class="button button-quiet" id="choose-image">' + tr("chooseImage") + '</button><button type="button" class="button button-quiet" id="image-from-token">' + tr("portraitFromToken") + '</button><button type="button" class="button button-quiet" id="image-from-url">' + tr("portraitFromUrl") + '</button><button type="button" class="text-action" id="remove-image">' + tr("removeImage") + '</button></div><div class="portrait-url-row" id="portrait-url-row" hidden><input id="portrait-url" type="url" placeholder="https://..."/><button type="button" class="button button-primary" id="portrait-url-apply">' + tr("portraitApply") + '</button></div><p class="portrait-status" id="portrait-status" role="status"></p></div><div class="identity-fields"><label class="field-label">' + tr("name") + '<input id="name" maxlength="70" required placeholder="' + tr("nameHint") + '"/></label><div class="form-grid"><label class="field-label">' + tr("system") + '<input id="system" maxlength="60" placeholder="' + tr("systemHint") + '"/></label><label class="field-label">' + tr("category") + '<input id="category" maxlength="40" placeholder="' + tr("categoryHint") + '"/></label></div><label class="field-label">' + tr("description") + '<textarea id="description" rows="4" maxlength="500" placeholder="' + tr("descriptionHint") + '"></textarea></label><div class="field-label element-field"><span>' + tr("element") + '</span><input type="hidden" id="creature-element" value="knowledge"/><div class="element-picker" id="element-picker">' + (["blood", "death", "knowledge", "energy", "custom"] as ElementTheme[]).map(function (el) { return '<button type="button" class="element-choice element-' + el + '" data-element-choice="' + el + '"><i>' + elementSymbol(el) + '</i><b>' + tr(el) + '</b></button>'; }).join("") + '</div></div></div></div></section>' +
   '<section class="editor-panel" data-editor-panel="build"><section class="form-section defense-editor"><div class="form-section-heading"><div><h3>' + tr("defense") + '</h3><p>' + tr("damageReductionHelp") + '</p></div></div><div class="defense-editor-fields"><label class="toggle-editor"><input id="damage-reduction-enabled" type="checkbox"/><span>' + tr("damageReduction") + '</span></label><label class="field-label">' + tr("damageReduction") + '<input id="damage-reduction-value" type="number" min="0" step="1" value="0"/></label></div><div class="damage-defense-grid"><label class="field-label">' + tr("resistances") + '<input id="damage-resistances" type="text" placeholder="fire, physical, veneno"/></label><label class="field-label">' + tr("vulnerabilities") + '<input id="damage-vulnerabilities" type="text" placeholder="cold, psychic"/></label><label class="field-label">' + tr("immunities") + '<input id="damage-immunities" type="text" placeholder="poison, fire"/></label></div><p class="field-help damage-defense-help">' + tr("defenseTypesHelp") + '</p></section><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("attributes") + '</h3><p>' + tr("attrHelp") + '</p></div><button type="button" class="add-row" id="add-attribute">＋ ' + tr("add") + '</button></div><div id="attributes-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("resources") + '</h3><p>' + tr("resourceHelp") + '</p></div><button type="button" class="add-row" id="add-resource">＋ ' + tr("add") + '</button></div><div id="resources-editor" class="collection-editor"></div></section></section>' +
-  '<section class="editor-panel" data-editor-panel="abilities"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("conditions") + '</h3><p>' + tr("conditionsHelp") + '</p></div><button type="button" class="add-row" id="add-condition">＋ ' + tr("add") + '</button></div><div id="conditions-editor" class="collection-editor"></div></section></section>' +
+  '<section class="editor-panel" data-editor-panel="abilities"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("abilities") + '</h3><p>' + tr("abilityHelp") + '</p></div><button type="button" class="add-row" id="add-ability">＋ ' + tr("add") + '</button></div><div id="abilities-editor" class="collection-editor"></div></section></section>' +
    '<section class="editor-panel appearance-editor-panel" data-editor-panel="appearance"><section class="form-section"><div class="form-section-heading"><div><h3>' + tr("appearance") + '</h3><p>' + tr("appearanceHelp") + '</p></div></div><div class="appearance-editor-grid"><label class="field-label">' + tr("symbol") + '<input id="appearance-symbol" maxlength="4" placeholder="✧"/></label><label class="field-label">' + tr("accentColor") + '<input id="appearance-color" type="color" value="#dcb96b"/></label><label class="field-label">' + tr("font") + '<select id="appearance-font"><option value="cinzel">' + tr("fontCinzel") + '</option><option value="serif">' + tr("fontSerif") + '</option><option value="sans">' + tr("fontSans") + '</option><option value="fantasy">' + tr("fontFantasy") + '</option><option value="mono">' + tr("fontMono") + '</option></select></label><label class="field-label">' + tr("border") + '<select id="appearance-border"><option value="ornate">' + tr("borderOrnate") + '</option><option value="clean">' + tr("borderClean") + '</option><option value="minimal">' + tr("borderMinimal") + '</option></select></label><label class="field-label">' + tr("background") + '<select id="appearance-background"><option value="dark">' + tr("backgroundDark") + '</option><option value="parchment">' + tr("backgroundParchment") + '</option></select></label></div></section></section></div><div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel">' + tr("cancel") + '</button><button type="submit" class="button button-primary">' + tr("save") + '</button></div></form></dialog>' +
   '<dialog id="templates-dialog" class="codex-dialog templates-dialog"><div class="dialog-head templates-dialog-head"><div><h2>' + tr("templatesTitle") + '</h2><p class="dialog-subtitle">' + tr("templatesHelp") + '</p></div><button type="button" class="dialog-close" id="templates-close">×</button></div><div class="element-template-grid">' + (["blood", "death", "knowledge", "energy"] as ElementTheme[]).map(function (element) { return '<button type="button" class="element-template-card element-' + element + '" data-template-element="' + element + '"><span class="element-template-mark">' + elementSymbol(element) + '</span><span class="element-template-copy"><strong>' + tr(element) + '</strong><small>' + tr("templateCardHelp") + '</small></span><span class="element-template-arrow">→</span></button>'; }).join("") + '</div><div class="dialog-actions"><button type="button" class="button button-quiet" id="templates-cancel">' + tr("cancel") + '</button></div></dialog>' +
   '<dialog id="sheet-dialog" class="codex-dialog sheet-dialog"><div class="sheet-content"><div class="dialog-head"><div><h2 id="sheet-title">Ficha</h2><p class="dialog-subtitle" id="sheet-subtitle"></p></div><button type="button" class="dialog-close" id="sheet-close">×</button></div><div id="sheet-body" class="sheet-body"></div><div class="dialog-actions sheet-actions"><button type="button" class="button button-quiet" id="sheet-close-bottom">' + tr("close") + '</button><button type="button" class="button button-quiet" id="sheet-link">' + tr("link") + '</button><button type="button" class="button button-quiet" id="sheet-duplicate">' + tr("duplicate") + '</button><button type="button" class="button button-primary" id="sheet-edit">' + tr("edit") + '</button></div></div></dialog>';
@@ -521,7 +518,6 @@ function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" 
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
   draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const, actionType:"action" as const }, v); }) : [];
-  draftConditions = creature ? creature.conditions.map(function (v) { return Object.assign({}, v, { blockedActionTypes:(v.blockedActionTypes || []).slice(), periodicEffect:v.periodicEffect ? Object.assign({}, v.periodicEffect) : undefined }); }) : [];
   renderCollections();
   renderPortraitPreview();
   document.querySelectorAll("[data-editor-tab]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorTab === "identity"); });
@@ -581,39 +577,14 @@ function renderCollections(): void {
     const effectResourceOptions = draftResources.filter(function (r) { return ["bar","number","clock","toggle","charges","countdown","dicePool","state"].includes(r.kind); }).map(function (r) { return '<option value="' + esc(r.id) + '" ' + (v.effectResourceId === r.id ? "selected" : "") + '>' + esc(r.name) + '</option>'; }).join("");
     const costFields = v.mode !== "info" ? '<div class="ability-execution-fields"><label>' + tr("abilityResourceSelect") + '<select data-ability-resource data-index="' + i + '"><option value="">' + tr("none") + '</option>' + resourceOptions + '</select></label><label>' + tr("abilityCost") + '<input type="number" min="0" data-ability-cost data-index="' + i + '" value="' + num(v.cost) + '"/></label></div>' : "";
     const rollFields = '<div class="ability-execution-fields ability-roll-fields"><label>' + tr("rollFormula") + '<input data-ability-roll-formula data-index="' + i + '" value="' + esc(v.rollFormula) + '" placeholder="2d6+3"/></label><label>' + tr("rollOutput") + '<select data-ability-roll-output data-index="' + i + '"><option value="sum" ' + (v.rollOutput === "sum" ? "selected" : "") + '>' + tr("rollSum") + '</option><option value="individual" ' + (v.rollOutput === "individual" ? "selected" : "") + '>' + tr("rollIndividual") + '</option></select></label><label>' + tr("rollBonus") + '<input type="number" data-ability-roll-bonus data-index="' + i + '" value="' + num(v.rollBonus) + '"/></label><small>' + tr("rollHelp") + '</small></div>';
-    const conditionOptions = draftConditions.map(function (condition) { return '<option value="' + esc(condition.id) + '" ' + (v.conditionId === condition.id ? "selected" : "") + '>' + esc(condition.name) + '</option>'; }).join("");
-    const effectFields = v.mode === "effect" ? '<div class="ability-execution-fields ability-effect-fields"><label>' + tr("effectTarget") + '<select data-ability-effect-target data-index="' + i + '"><option value="resource" ' + (v.effectTarget === "resource" ? "selected" : "") + '>' + tr("effectResource") + '</option><option value="temporaryHp" ' + (v.effectTarget === "temporaryHp" ? "selected" : "") + '>' + tr("effectTemporaryHp") + '</option><option value="damageReduction" ' + (v.effectTarget === "damageReduction" ? "selected" : "") + '>' + tr("effectDamageReduction") + '</option><option value="condition" ' + (v.effectTarget === "condition" ? "selected" : "") + '>' + tr("effectCondition") + '</option></select></label>' +
-      (v.effectTarget === "condition" ? '<label>' + tr("conditions") + '<select data-ability-condition data-index="' + i + '">' + conditionOptions + '</select></label><label>' + tr("durationRounds") + '<input type="number" min="0" data-ability-condition-duration data-index="' + i + '" value="' + (v.effectDurationRounds ?? 0) + '"/></label>' : "") +
+    const effectFields = v.mode === "effect" ? '<div class="ability-execution-fields ability-effect-fields"><label>' + tr("effectTarget") + '<select data-ability-effect-target data-index="' + i + '"><option value="resource" ' + (v.effectTarget === "resource" ? "selected" : "") + '>' + tr("effectResource") + '</option><option value="temporaryHp" ' + (v.effectTarget === "temporaryHp" ? "selected" : "") + '>' + tr("effectTemporaryHp") + '</option><option value="damageReduction" ' + (v.effectTarget === "damageReduction" ? "selected" : "") + '>' + tr("effectDamageReduction") + '</option></select></label>' +
       (v.effectTarget === "resource" ? '<label>' + tr("effectResource") + '<select data-ability-effect-resource data-index="' + i + '">' + effectResourceOptions + '</select></label>' : "") +
-      (v.effectTarget !== "condition" ? '<label>' + tr("effectOperation") + '<select data-ability-effect-operation data-index="' + i + '"><option value="add" ' + (v.effectOperation === "add" ? "selected" : "") + '>' + tr("effectAdd") + '</option><option value="set" ' + (v.effectOperation === "set" ? "selected" : "") + '>' + tr("effectSet") + '</option>' + (v.effectTarget === "resource" ? '<option value="toggle" ' + (v.effectOperation === "toggle" ? "selected" : "") + '>' + tr("effectToggle") + '</option>' : "") + '</select></label><label>' + tr("effectValue") + '<input type="number" data-ability-effect-value data-index="' + i + '" value="' + num(v.effectValue) + '"/></label>' : "") + '</div>' : "";
+      '<label>' + tr("effectOperation") + '<select data-ability-effect-operation data-index="' + i + '"><option value="add" ' + (v.effectOperation === "add" ? "selected" : "") + '>' + tr("effectAdd") + '</option><option value="set" ' + (v.effectOperation === "set" ? "selected" : "") + '>' + tr("effectSet") + '</option>' + (v.effectTarget === "resource" ? '<option value="toggle" ' + (v.effectOperation === "toggle" ? "selected" : "") + '>' + tr("effectToggle") + '</option>' : "") + '</select></label><label>' + tr("effectValue") + '<input type="number" data-ability-effect-value data-index="' + i + '" value="' + num(v.effectValue) + '"/></label></div>' : "";
     const triggerOptions = [["manual",tr("triggerManual")],["roundStart",tr("triggerRoundStart")],["roundEnd",tr("triggerRoundEnd")]].map(function (item) { return '<option value="' + item[0] + '" ' + (v.trigger === item[0] ? "selected" : "") + '>' + item[1] + '</option>'; }).join("");
     const actionOptions = [["action",tr("actionStandard")],["bonus",tr("actionBonus")],["reaction",tr("actionReaction")],["free",tr("actionFree")]].map(function (item) { return '<option value="' + item[0] + '" ' + ((v.actionType || "action") === item[0] ? "selected" : "") + '>' + item[1] + '</option>'; }).join("");
     const execution = v.mode === "resource" ? costFields : v.mode === "roll" ? costFields + rollFields : v.mode === "effect" ? costFields + rollFields + effectFields : "";
     return '<div class="ability-editor-row"><div class="ability-editor-top"><input data-ability="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("abilityHint") + '"/><button type="button" class="remove-row" data-remove-ability="' + i + '">×</button></div><textarea data-ability="description" data-index="' + i + '" rows="2" placeholder="' + tr("abilityDesc") + '">' + esc(v.description) + '</textarea><label class="ability-mode-label">' + tr("abilityMode") + '<select data-ability-mode data-index="' + i + '">' + modeOptions + '</select></label>' + execution + '<div class="ability-execution-fields"><label>' + tr("actionType") + '<select data-ability-action-type data-index="' + i + '">' + actionOptions + '</select></label><label>' + tr("trigger") + '<select data-ability-trigger data-index="' + i + '">' + triggerOptions + '</select></label></div></div>';
   }).join("") : '<p class="collection-empty">' + tr("noAbilities") + '</p>';
-
-  const conditionsHost = document.querySelector<HTMLDivElement>("#conditions-editor");
-  if (conditionsHost) conditionsHost.innerHTML = draftConditions.length ? draftConditions.map(function (condition, index) {
-    const stateResources = draftResources.filter(function (resource) { return resource.kind === "state"; });
-    const stateOptions = stateResources.map(function (resource) { return '<option value="' + esc(resource.id) + '" ' + (condition.stateResourceId === resource.id ? "selected" : "") + '>' + esc(resource.name) + '</option>'; }).join("");
-    const healthResources = draftResources.filter(function (resource) { return resource.kind === "bar"; });
-    const defaultHealth = healthResources.find(function (resource) { return resource.isHealth; }) || healthResources[0];
-    const periodic = condition.periodicEffect;
-    const periodicResourceId = (healthResources.find(function (resource) { return resource.id === periodic?.resourceId; }) || defaultHealth)?.id || "";
-    const periodicOptions = healthResources.map(function (resource) { return '<option value="' + esc(resource.id) + '" ' + (periodicResourceId === resource.id ? "selected" : "") + '>' + esc(resource.name) + '</option>'; }).join("");
-    const periodicTypeOptions = '<option value="none" ' + (!periodic ? "selected" : "") + '>' + tr("periodicNone") + '</option><option value="damage" ' + (periodic?.type === "damage" ? "selected" : "") + '>' + tr("periodicDamage") + '</option><option value="healing" ' + (periodic?.type === "healing" ? "selected" : "") + '>' + tr("periodicHealing") + '</option>';
-    const blocked = condition.blockedActionTypes || [];
-    const blockedOptions = [["action",tr("actionStandard")],["bonus",tr("actionBonus")],["reaction",tr("actionReaction")],["free",tr("actionFree")],["all",tr("allActions")]].map(function (item) {
-      return '<option value="' + item[0] + '" ' + (blocked.includes(item[0] as "action"|"bonus"|"reaction"|"free"|"all") ? "selected" : "") + '>' + item[1] + '</option>';
-    }).join("");
-    const periodicFields = periodic ? '<div class="ability-execution-fields"><label>' + tr("periodicResource") + '<select data-condition="periodicResourceId" data-index="' + index + '">' + periodicOptions + '</select></label><label>' + tr("periodicAmount") + '<input type="number" min="0" data-condition="periodicAmount" data-index="' + index + '" value="' + num(periodic.amount) + '"/></label><label>' + tr("periodicFormula") + '<input data-condition="periodicFormula" data-index="' + index + '" value="' + esc(periodic.formula || "") + '" placeholder="1d6+2"/></label>' + (periodic.type === "damage" ? '<label>' + tr("periodicDamageType") + '<select data-condition="periodicDamageType" data-index="' + index + '">' + damageTypeOptions(lang, periodic.damageType || "") + '</select></label>' : "") + '</div>' : "";
-    return '<article class="condition-editor-row"><div class="condition-editor-head"><input data-condition="name" data-index="' + index + '" value="' + esc(condition.name) + '" placeholder="' + tr("conditionName") + '"/><input class="condition-icon-input" data-condition="icon" data-index="' + index + '" value="' + esc(condition.icon) + '" maxlength="4" aria-label="' + tr("conditionIcon") + '"/><button type="button" class="remove-row" data-remove-condition="' + index + '">×</button></div><textarea data-condition="description" data-index="' + index + '" rows="2" placeholder="' + tr("conditionDescription") + '">' + esc(condition.description) + '</textarea>' +
-      '<div class="ability-execution-fields"><label>' + tr("durationRounds") + '<input type="number" min="0" data-condition="durationRounds" data-index="' + index + '" value="' + condition.durationRounds + '"/></label><label>' + tr("stacking") + '<select data-condition="stacking" data-index="' + index + '"><option value="refresh" ' + (condition.stacking === "refresh" ? "selected" : "") + '>' + tr("stackRefresh") + '</option><option value="stack" ' + (condition.stacking === "stack" ? "selected" : "") + '>' + tr("stackAdd") + '</option><option value="replace" ' + (condition.stacking === "replace" ? "selected" : "") + '>' + tr("stackReplace") + '</option></select></label></div>' +
-      '<div class="ability-execution-fields"><label>' + tr("rollModifier") + '<input type="number" data-condition="rollModifier" data-index="' + index + '" value="' + num(condition.rollModifier) + '"/></label><label>' + tr("incomingDamageModifier") + '<input type="number" data-condition="incomingDamageModifier" data-index="' + index + '" value="' + num(condition.incomingDamageModifier) + '"/></label></div>' +
-      '<label class="condition-blocked-actions">' + tr("blockedActionTypes") + '<select multiple size="4" data-condition="blockedActionTypes" data-index="' + index + '">' + blockedOptions + '</select></label>' +
-      '<div class="ability-execution-fields"><label>' + tr("linkedState") + '<select data-condition="stateResourceId" data-index="' + index + '"><option value="">' + tr("none") + '</option>' + stateOptions + '</select></label><label>' + tr("stateValue") + '<input data-condition="stateValue" data-index="' + index + '" value="' + esc(condition.stateValue || "") + '"/></label></div>' +
-      '<div class="condition-periodic-editor"><label>' + tr("periodicEffect") + '<select data-condition="periodicType" data-index="' + index + '" ' + (!healthResources.length ? "disabled" : "") + '>' + periodicTypeOptions + '</select></label>' + periodicFields + (!healthResources.length ? '<small>' + tr("noHealthResource") + '</small>' : '<small>' + tr("periodicHelp") + '</small>') + '</div></article>';
-  }).join("") : '<p class="collection-empty">' + tr("noConditions") + '</p>';
 
   document.querySelectorAll<HTMLInputElement>("[data-attr]").forEach(function (input) {
     input.addEventListener("input", function () { const a = draftAttributes[Number(input.dataset.index)]; if (a) a[input.dataset.attr as "label" | "value"] = input.value; });
@@ -652,8 +623,6 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-remove-ability]").forEach(function (b) { b.addEventListener("click", function () { draftAbilities.splice(Number(b.dataset.removeAbility), 1); renderCollections(); }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-mode]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) { a.mode = select.value as Ability["mode"]; renderCollections(); } }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-resource]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.resourceId = select.value; }); });
-  document.querySelectorAll<HTMLSelectElement>("[data-ability-condition]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.conditionId = select.value; }); });
-  document.querySelectorAll<HTMLInputElement>("[data-ability-condition-duration]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.effectDurationRounds = Math.max(0, num(input.value)); }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-trigger]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.trigger = select.value as Ability["trigger"]; }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-action-type]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.actionType = select.value as Ability["actionType"]; }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.cost = num(input.value); }); });
@@ -664,46 +633,6 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLSelectElement>("[data-ability-effect-resource]").forEach(function (input) { input.addEventListener("change", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.effectResourceId = input.value; }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-effect-operation]").forEach(function (input) { input.addEventListener("change", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) { a.effectOperation = input.value as Ability["effectOperation"]; renderCollections(); } }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-effect-value]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.effectValue = num(input.value); }); });
-  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-condition]").forEach(function (input) {
-    const update = function (): void {
-      const condition = draftConditions[Number(input.dataset.index)]; if (!condition) return;
-      const field = input.dataset.condition || "";
-      if (field === "name" || field === "description" || field === "icon" || field === "stateValue" || field === "stateResourceId") (condition as unknown as Record<string, string>)[field] = input.value;
-      else if (field === "durationRounds") condition.durationRounds = Math.max(0, num(input.value));
-      else if (field === "stacking") condition.stacking = input.value as ConditionDefinition["stacking"];
-      else if (field === "rollModifier") condition.rollModifier = num(input.value);
-      else if (field === "incomingDamageModifier") condition.incomingDamageModifier = num(input.value);
-      else if (field === "blockedActionTypes" && input instanceof HTMLSelectElement) condition.blockedActionTypes = Array.from(input.selectedOptions).map(function (option) { return option.value as "action"|"bonus"|"reaction"|"free"|"all"; });
-      else if (field === "periodicType") {
-        const type = input.value;
-        if (type === "none") condition.periodicEffect = undefined;
-        else {
-          const existing = condition.periodicEffect;
-          const defaultHealth = draftResources.find(function (resource) { return resource.kind === "bar" && resource.isHealth; }) || draftResources.find(function (resource) { return resource.kind === "bar"; });
-          condition.periodicEffect = {
-            type:type as "damage"|"healing",
-            resourceId:existing?.resourceId || defaultHealth?.id || "",
-            amount:existing?.amount ?? 1,
-            formula:existing?.formula || "",
-            damageType:existing?.damageType || ""
-          };
-        }
-        renderCollections();
-        return;
-      } else if (field === "periodicResourceId" && condition.periodicEffect) condition.periodicEffect.resourceId = input.value;
-      else if (field === "periodicAmount" && condition.periodicEffect) condition.periodicEffect.amount = Math.max(0, num(input.value));
-      else if (field === "periodicFormula" && condition.periodicEffect) condition.periodicEffect.formula = input.value;
-      else if (field === "periodicDamageType" && condition.periodicEffect) condition.periodicEffect.damageType = input.value;
-    };
-    input.addEventListener(input instanceof HTMLSelectElement ? "change" : "input", update);
-  });
-  document.querySelectorAll<HTMLButtonElement>("[data-remove-condition]").forEach(function (button) {
-    button.addEventListener("click", function () { draftConditions.splice(Number(button.dataset.removeCondition), 1); renderCollections(); });
-  });
-  document.querySelector<HTMLButtonElement>("#add-condition")?.addEventListener("click", function () {
-    draftConditions.push({ id:createId(), name:"", description:"", icon:"✦", durationRounds:1, stacking:"refresh", stateResourceId:"", stateValue:"", rollModifier:0, incomingDamageModifier:0, blockedActionTypes:[] });
-    renderCollections();
-  });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:!draftResources.some(function (resource) { return resource.isHealth; }) }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0, rollFormula:"", rollOutput:"sum", rollBonus:0, effectTarget:"resource", effectResourceId:"", effectOperation:"add", effectValue:0, trigger:"manual", target:"self", actionType:"action" }); renderCollections(); };
@@ -722,7 +651,6 @@ function saveEditor(): void {
     attributes:draftAttributes.filter(function (v) { return v.label.trim(); }).map(function (v) { return Object.assign({}, v, { label:v.label.trim(), value:v.value.trim() }); }),
     resources:draftResources.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), current:num(v.current), maximum:num(v.maximum) }); }),
     abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim(), cost:num(v.cost) }); }),
-    conditions:draftConditions.filter(function (condition) { return condition.name.trim(); }).map(function (condition) { return Object.assign({}, condition, { name:condition.name.trim(), description:condition.description.trim(), periodicEffect:condition.periodicEffect ? Object.assign({}, condition.periodicEffect) : undefined, blockedActionTypes:(condition.blockedActionTypes || []).slice() }); }),
     imageUrl:draftImageUrl,
     element:(document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme,
     appearance:appearanceFromFields((document.querySelector<HTMLInputElement>("#creature-element")?.value || "knowledge") as ElementTheme),
@@ -763,7 +691,7 @@ function damageDefenseMarkup(profile: DamageDefenseProfile, compact = false): st
 function abilityButton(ability: Ability, prefix = "instance"): string {
   if (ability.mode !== "resource" && ability.mode !== "roll" && ability.mode !== "effect") return "";
   return '<button type="button" class="ability-action-button" data-' + prefix + '-ability="' + esc(ability.id) + '">' + tr("useAbility") + '</button>' +
-    (ability.mode === "roll" ? '<output class="ability-roll-result" data-roll-output="' + esc(ability.id) + '"></output>' : "");
+    '<output class="ability-roll-result" data-action-output="' + esc(ability.id) + '" aria-live="polite">Aguardando execução.</output>';
 }
 
 function duplicateCreature(source: Creature): void {
@@ -775,8 +703,7 @@ function duplicateCreature(source: Creature): void {
     ...source, id:createId(), name:source.name + tr("duplicateSuffix"),
     attributes:source.attributes.map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
     resources:source.resources.map(cloneResource),
-    abilities:source.abilities.map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "", effectResourceId:resourceIds.get(ability.effectResourceId) || "", conditionId:ability.conditionId ? ability.conditionId : undefined }); }),
-    conditions:source.conditions.map(function (condition) { return Object.assign({}, condition, { id:createId(), stateResourceId:resourceIds.get(condition.stateResourceId || "") || "", periodicEffect:condition.periodicEffect ? Object.assign({}, condition.periodicEffect, { resourceId:resourceIds.get(condition.periodicEffect.resourceId) || "" }) : undefined }); }),
+    abilities:source.abilities.map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "", effectResourceId:resourceIds.get(ability.effectResourceId) || "" }); }),
     createdAt:Date.now()
   };
   openEditor(duplicate, "duplicate");
@@ -786,7 +713,7 @@ function openSheet(id: string): void {
   const c = creatures.find(function (v) { return v.id === id; });
   const dialog = document.querySelector<HTMLDialogElement>("#sheet-dialog");
   const body = document.querySelector<HTMLDivElement>("#sheet-body");
-  if (!c || !dialog || !body) return;
+  if (!canManageCreatures || !c || !dialog || !body) return;
   document.querySelector<HTMLElement>("#sheet-title")!.textContent = c.name;
   ["#sheet-edit","#sheet-duplicate","#sheet-link"].forEach(function (selector) {
     const button = document.querySelector<HTMLElement>(selector);
@@ -803,7 +730,6 @@ function openSheet(id: string): void {
     return '<div class="sheet-resource"><div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + esc(summary) + '</span></div></div>';
   }).join("") + '</div></section>';
   if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
-  if (c.conditions.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("conditions") + '</h3></div><div class="condition-chip-list">' + c.conditions.map(function (condition) { return '<span class="condition-chip"><i>' + esc(condition.icon) + '</i>' + esc(condition.name) + '</span>'; }).join("") + '</div></section>';
   if (damageDefenseMarkup(c.damageDefense)) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div>' + damageDefenseMarkup(c.damageDefense) + '</section>';
   body.dataset.element = c.element;
   body.className = "sheet-body sheet-customized element-" + c.element;
@@ -835,7 +761,7 @@ async function linkSelectedToken(c: Creature): Promise<void> {
     const token = found[0];
     if (!token || token.layer !== "CHARACTER") { alert(tr("notCharacter")); return; }
     if (token.metadata[META_KEY] !== undefined && !confirm(tr("replace"))) return;
-    const linked: LinkedInstance = { schemaVersion:1, instanceId:createId(), template:JSON.parse(JSON.stringify(c)) as Creature, resourceState:initialState(c), activeConditions:[], abilityUses:{}, damageReduction:c.damageReduction?.enabled ? c.damageReduction.value : 0, temporaryHp:0 };
+    const linked: LinkedInstance = { schemaVersion:1, instanceId:createId(), template:JSON.parse(JSON.stringify(c)) as Creature, resourceState:initialState(c), abilityUses:{}, damageReduction:c.damageReduction?.enabled ? c.damageReduction.value : 0, temporaryHp:0 };
     await OBR.scene.items.updateItems([token], function (items) {
       items.forEach(function (item) { item.metadata[META_KEY] = linked; });
     });
@@ -920,19 +846,9 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
 
   const attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (item) { return '<div class="attribute-item"><span>' + esc(item.label) + '</span><strong>' + esc(item.value || "—") + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
   const abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (ability) {
-    return '<article class="sheet-ability"><h4>' + esc(ability.name) + '</h4><p>' + esc(ability.description || "—") + '</p>' + (editable && ability.trigger === "manual" ? abilityButton(ability) : "") + (ability.trigger !== "manual" ? '<small class="field-help">' + tr(ability.trigger === "roundStart" ? "triggerRoundStart" : "triggerRoundEnd") + '</small>' : "") + '<output class="instance-action-output" data-action-output="' + esc(ability.id) + '"></output></article>';
+    return '<article class="sheet-ability"><h4>' + esc(ability.name) + '</h4><p>' + esc(ability.description || "—") + '</p>' + (editable && ability.trigger === "manual" ? abilityButton(ability) : "") + (ability.trigger !== "manual" ? '<small class="field-help">' + tr(ability.trigger === "roundStart" ? "triggerRoundStart" : "triggerRoundEnd") + '</small>' : "");
   }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
 
-  const activeConditions = linked.activeConditions || [];
-  const conditionMarkup = activeConditions.length
-    ? '<div class="condition-chip-list">' + activeConditions.map(function (condition) {
-      return '<span class="condition-chip"><i>' + esc(condition.icon) + '</i>' + esc(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr("roundsShort") : "") + (editable ? '<button type="button" data-remove-active-condition="' + esc(condition.id) + '" aria-label="' + tr("removeCondition") + '">×</button>' : '') + '</span>';
-    }).join("") + '</div>' : '<p class="collection-empty">' + tr("noActiveConditions") + '</p>';
-  const conditionChoices = c.conditions.map(function (condition) { return '<option value="' + esc(condition.id) + '">' + esc(condition.icon + " " + condition.name) + '</option>'; }).join("");
-  const conditionActions = editable && c.conditions.length
-    ? '<div class="instance-condition-actions"><select id="instance-condition-choice">' + conditionChoices + '</select><button type="button" class="button button-quiet" id="instance-add-condition">' + tr("applyCondition") + '</button></div>'
-    : "";
-  const conditionSection = '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("activeConditions") + '</h3></div>' + conditionMarkup + conditionActions + '</section>';
   const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr("effectTemporaryHp") + '<input type="number" min="0" data-instance-temporary-hp value="' + num(linked.temporaryHp) + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr("damageReduction") + '<input type="number" min="0" data-instance-damage-reduction value="' + num(linked.damageReduction ?? (c.damageReduction.enabled ? c.damageReduction.value : 0)) + '" ' + (editable ? "" : "disabled") + '/></label></div>' + damageDefenseMarkup(c.damageDefense) + '</section>';
   const appearance = sheetPresentation(c);
   return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header" data-glyph="' + esc(c.appearance.symbol) + '">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + conditionSection + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
@@ -942,6 +858,10 @@ async function openInstancePage(itemId: string): Promise<void> {
   const app = document.querySelector<HTMLDivElement>("#app");
   if (!app) return;
   try {
+    if (await OBR.player.getRole() !== "GM") {
+      app.innerHTML = '<main class="instance-shell"><p class="instance-error">' + tr("gmOnly") + '</p></main>';
+      return;
+    }
     const found = await OBR.scene.items.getItems([itemId]);
     const item = found[0];
     if (!item) throw new Error("Token not found");
@@ -959,7 +879,6 @@ async function openInstancePage(itemId: string): Promise<void> {
       instanceId:text(value.instanceId) || createId(),
       template,
       resourceState:typeof value.resourceState === "object" && value.resourceState !== null ? value.resourceState as Record<string, ResourceState> : {},
-      activeConditions:normalizeActiveConditions(value.activeConditions),
       abilityUses:typeof value.abilityUses === "object" && value.abilityUses !== null ? value.abilityUses as Record<string, number> : {},
       damageReduction:num(value.damageReduction ?? (template.damageReduction?.enabled ? template.damageReduction.value : 0)),
       temporaryHp:num(value.temporaryHp)
@@ -990,7 +909,7 @@ async function openInstancePage(itemId: string): Promise<void> {
         items.forEach(function (sceneItem) {
           const latest = sceneItem.metadata[META_KEY];
           if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, {
-            resourceState:linked.resourceState, activeConditions:linked.activeConditions, abilityUses:linked.abilityUses,
+            resourceState:linked.resourceState, abilityUses:linked.abilityUses,
             damageReduction:linked.damageReduction, temporaryHp:linked.temporaryHp
           });
         });
@@ -1043,19 +962,6 @@ async function openInstancePage(itemId: string): Promise<void> {
           }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
         });
       });
-      document.querySelector<HTMLButtonElement>("#instance-add-condition")?.addEventListener("click", function () {
-        const id = document.querySelector<HTMLSelectElement>("#instance-condition-choice")?.value || "";
-        const definition = template.conditions.find(function (condition) { return condition.id === id; });
-        if (!definition) return;
-        applyCondition(linked, definition, 1);
-        void saveLinked(false, false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
-      });
-      document.querySelectorAll<HTMLButtonElement>("[data-remove-active-condition]").forEach(function (button) {
-        button.addEventListener("click", function () {
-          if (!removeCondition(linked, button.dataset.removeActiveCondition || "")) return;
-          void saveLinked(false, false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
-        });
-      });
       document.querySelectorAll<HTMLButtonElement>("[data-resource-roll]").forEach(function (button) {
         button.addEventListener("click", function () {
           const resource = template.resources.find(function (entry) { return entry.id === button.dataset.resourceRoll; });
@@ -1099,16 +1005,28 @@ function start(): void {
   }
   if (mode === "instance" && itemId) {
     document.body.classList.add("instance-mode");
-    OBR.onReady(function () { document.body.classList.add("obr-ready"); void openInstancePage(itemId); });
+    OBR.onReady(async function () {
+      document.body.classList.add("obr-ready");
+      const app = document.querySelector<HTMLDivElement>("#app");
+      if (await OBR.player.getRole() !== "GM") {
+        if (app) app.innerHTML = '<main class="instance-shell"><p class="instance-error">' + tr("gmOnly") + '</p></main>';
+        return;
+      }
+      await openInstancePage(itemId);
+    });
     return;
   }
   if (mode === "map-token") {
     document.body.classList.add("instance-mode", "map-popover-mode");
-    creatures = load();
-    OBR.onReady(function () {
+    OBR.onReady(async function () {
       document.body.classList.add("obr-ready");
       const app = document.querySelector<HTMLDivElement>("#app");
       if (!app) return;
+      if (await OBR.player.getRole() !== "GM") {
+        app.innerHTML = '<main class="mc-card"><p class="mc-message">' + tr("gmOnly") + '</p></main>';
+        return;
+      }
+      creatures = load();
       const renderSelection = async function (): Promise<void> {
         const selection = await OBR.player.getSelection();
         if (!selection || selection.length !== 1) {
@@ -1122,11 +1040,15 @@ function start(): void {
     });
     return;
   }
-  creatures = load();
-  render();
   OBR.onReady(async function () {
     document.body.classList.add("obr-ready");
     canManageCreatures = await OBR.player.getRole() === "GM";
+    const app = document.querySelector<HTMLDivElement>("#app");
+    if (!canManageCreatures) {
+      if (app) app.innerHTML = '<main class="codex-shell"><section class="empty-state"><div class="empty-mark">✧</div><h3>' + tr("gmOnly") + '</h3><p>As fichas e a biblioteca são informações privadas do Mestre.</p></section></main>';
+      return;
+    }
+    creatures = load();
     render();
     void setupContextMenu();
     void removeLegacyCombatPanel();
