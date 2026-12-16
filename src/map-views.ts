@@ -29,8 +29,8 @@ const copy: Record<Language, Record<string, string>> = {
     linkTitle:"Vincular criatura a este token", chooseCreature:"Escolha uma ficha da biblioteca", linkToken:"Vincular ficha", noLibrary:"Sua biblioteca está vazia. Cadastre uma criatura antes de vincular.", linkSuccess:"Ficha vinculada ao token.",
     notFound:"Não foi possível encontrar esta criatura vinculada.", noScene:"Abra uma cena do Owlbear para usar os controles do mapa.",
     gmOnly:"Os controles de combate são exclusivos do Mestre.", failed:"Não foi possível salvar a alteração.",
-    resources:"Recursos", abilities:"Habilidades", passive:"Passiva", spend:"Consome recurso",
-    insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
+    resources:"Recursos", abilities:"Habilidades", passive:"Passiva", manual:"Manual", spend:"Consome recurso",
+    insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", use:"Usar", uses:"usos",
     blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", on:"Ligado", off:"Desligado",
     hint:"− dano · + cura", vitality:"Vitalidade", noText:"escreva aqui…", temporaryHp:"Vida temporária", setTemporaryHp:"Definir"
   },
@@ -39,8 +39,8 @@ const copy: Record<Language, Record<string, string>> = {
     linkTitle:"Vincular criatura a este token", chooseCreature:"Elige una ficha de la biblioteca", linkToken:"Vincular ficha", noLibrary:"Tu biblioteca está vacía. Registra una criatura antes de vincularla.", linkSuccess:"Ficha vinculada al token.",
     notFound:"No se pudo encontrar esta criatura vinculada.", noScene:"Abre una escena de Owlbear para usar los controles del mapa.",
     gmOnly:"Los controles de combate son exclusivos del Director.", failed:"No se pudo guardar el cambio.",
-    resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", spend:"Consume recurso",
-    insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
+    resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", manual:"Manual", spend:"Consume recurso",
+    insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", use:"Usar", uses:"usos",
     blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", on:"Activado", off:"Desactivado",
     hint:"− daño · + curación", vitality:"Vitalidad", noText:"escribe aquí…", temporaryHp:"Vida temporal", setTemporaryHp:"Definir"
   },
@@ -49,8 +49,8 @@ const copy: Record<Language, Record<string, string>> = {
     linkTitle:"Link a creature to this token", chooseCreature:"Choose a sheet from your library", linkToken:"Link sheet", noLibrary:"Your library is empty. Create a creature before linking it.", linkSuccess:"Sheet linked to token.",
     notFound:"Could not find this linked creature.", noScene:"Open an Owlbear scene to use map controls.",
     gmOnly:"Combat controls are Game Master only.", failed:"Could not save the change.",
-    resources:"Resources", abilities:"Abilities", passive:"Passive", spend:"Spends resource",
-    insufficient:"Not enough resource.", fullSheet:"Full sheet", phase:"Phase", use:"Use", uses:"uses",
+    resources:"Resources", abilities:"Abilities", passive:"Passive", manual:"Manual", spend:"Spends resource",
+    insufficient:"Not enough resource.", fullSheet:"Full sheet", use:"Use", uses:"uses",
     blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", on:"On", off:"Off",
     hint:"− damage · + healing", vitality:"Vitality", noText:"type here…", temporaryHp:"Temporary HP", setTemporaryHp:"Set"
   }
@@ -245,7 +245,7 @@ function resourceRow(
 function abilityRow(language: Language, ability: Ability, linked: LinkedToken, resources: Resource[]): string {
   const uses = linked.abilityUses[ability.id] || 0;
   const trigger = ability.trigger || "manual";
-  let badge = trigger === "roundStart" ? tr(language, "roundStart") : trigger === "roundEnd" ? tr(language, "roundEnd") : tr(language, "passive");
+  let badge = trigger === "roundStart" ? tr(language, "roundStart") : trigger === "roundEnd" ? tr(language, "roundEnd") : tr(language, "manual");
   if (ability.resourceId) {
     const resource = resources.find((item) => item.id === ability.resourceId);
     badge += resource ? " · " + number(ability.cost) + " " + esc(resource.name) : "";
@@ -500,7 +500,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
         draft.activeConditions = runtime.activeConditions;
         draft.temporaryHp = number(runtime.temporaryHp);
         draft.damageReduction = number(runtime.damageReduction);
-        if (result.roll) feedback += " · " + formatDiceRoll(result.roll, ability.rollOutput || "sum");
+        if (result.roll && !feedback.includes(formatDiceRoll(result.roll, ability.rollOutput || "sum"))) feedback += " · " + formatDiceRoll(result.roll, ability.rollOutput || "sum");
       }, "action").then(() => {
         const output = app.querySelector<HTMLOutputElement>('[data-action-output="' + abilityId + '"]');
         if (output) output.textContent = feedback;
