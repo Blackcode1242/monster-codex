@@ -807,7 +807,7 @@ export async function renderEncounterInstancePage(
           : '<div class="instance-read-value">' + escapeHtml(state.value || "—") + '</div>';
       } else if (counted) {
         control = editable ? '<div class="instance-bar-controls"><label><span>' + tr(language, "current") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr(language, "maximum") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>' : '<div class="instance-read-value">' + state.current + ' / ' + state.maximum + '</div>';
-        if (editable && resource.kind === "dicePool") control += '<button type="button" class="button button-quiet dice-pool-roll" data-enc-dice-pool="' + escapeHtml(resource.id) + '">' + tr(language, "rollOneDie") + ' · d' + (resource.diceSides || 6) + '</button><output class="ability-roll-result" data-enc-dice-output="' + escapeHtml(resource.id) + '">Aguardando rolagem.</output>';
+        if (editable && resource.kind === "dicePool") control += '<button type="button" class="button button-quiet dice-pool-roll" data-enc-dice-pool="' + escapeHtml(resource.id) + '">' + tr(language, "rollOneDie") + ' · d' + (resource.diceSides || 6) + '</button><output class="ability-roll-result" data-enc-dice-output="' + escapeHtml(resource.id) + '">' + tr(language, "rollWaiting") + '</output>';
       } else if (resource.kind === "calculated") {
         control = '<small class="field-help"> ' + tr(language, "calculated") + '</small>';
       } else if (!editable) {
