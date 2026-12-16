@@ -26,7 +26,7 @@ const copy: Record<Language, Record<string, string>> = {
     linkTitle:"Vincular criatura a este token", chooseCreature:"Escolha uma ficha da biblioteca", linkToken:"Vincular ficha", noLibrary:"Sua biblioteca está vazia. Cadastre uma criatura antes de vincular.", linkSuccess:"Ficha vinculada ao token.",
     notFound:"Não foi possível encontrar esta criatura vinculada.", noScene:"Abra uma cena do Owlbear para usar os controles do mapa.",
     gmOnly:"Os controles de combate são exclusivos do Mestre.", failed:"Não foi possível salvar a alteração.",
-    resources:"Recursos", abilities:"Habilidades", passive:"Passiva", manual:"Uso manual", spend:"Consome recurso",
+    resources:"Recursos", abilities:"Habilidades", passive:"Passiva", spend:"Consome recurso",
     insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
     blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", on:"Ligado", off:"Desligado",
     hint:"− dano · + cura", vitality:"Vitalidade", noText:"escreva aqui…", temporaryHp:"Vida temporária", setTemporaryHp:"Definir"
@@ -36,7 +36,7 @@ const copy: Record<Language, Record<string, string>> = {
     linkTitle:"Vincular criatura a este token", chooseCreature:"Elige una ficha de la biblioteca", linkToken:"Vincular ficha", noLibrary:"Tu biblioteca está vacía. Registra una criatura antes de vincularla.", linkSuccess:"Ficha vinculada al token.",
     notFound:"No se pudo encontrar esta criatura vinculada.", noScene:"Abre una escena de Owlbear para usar los controles del mapa.",
     gmOnly:"Los controles de combate son exclusivos del Director.", failed:"No se pudo guardar el cambio.",
-    resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", manual:"Uso manual", spend:"Consume recurso",
+    resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", spend:"Consume recurso",
     insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
     blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", on:"Activado", off:"Desactivado",
     hint:"− daño · + curación", vitality:"Vitalidad", noText:"escribe aquí…", temporaryHp:"Vida temporal", setTemporaryHp:"Definir"
@@ -46,7 +46,7 @@ const copy: Record<Language, Record<string, string>> = {
     linkTitle:"Link a creature to this token", chooseCreature:"Choose a sheet from your library", linkToken:"Link sheet", noLibrary:"Your library is empty. Create a creature before linking it.", linkSuccess:"Sheet linked to token.",
     notFound:"Could not find this linked creature.", noScene:"Open an Owlbear scene to use map controls.",
     gmOnly:"Combat controls are Game Master only.", failed:"Could not save the change.",
-    resources:"Resources", abilities:"Abilities", passive:"Passive", manual:"Manual use", spend:"Spends resource",
+    resources:"Resources", abilities:"Abilities", passive:"Passive", spend:"Spends resource",
     insufficient:"Not enough resource.", fullSheet:"Full sheet", phase:"Phase", use:"Use", uses:"uses",
     blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", on:"On", off:"Off",
     hint:"− damage · + healing", vitality:"Vitality", noText:"type here…", temporaryHp:"Temporary HP", setTemporaryHp:"Set"
@@ -190,14 +190,11 @@ function resourceRow(language: Language, resource: Resource, state: ResourceStat
 }
 
 function abilityRow(language: Language, ability: Ability, creature: Creature, linked: LinkedToken, resources: Resource[]): string {
-  const mode = ability.mode === "resource" || ability.mode === "manual" ? ability.mode : "info";
+  const mode = ability.mode === "resource" ? "resource" : "info";
   const uses = linked.abilityUses[ability.id] || 0;
   let badge = tr(language, "passive");
   let action = "";
-  if (mode === "manual") {
-    badge = tr(language, "manual");
-    action = '<button type="button" class="mc-use" data-act="use" data-ability="' + esc(ability.id) + '">' + tr(language, "use") + (uses ? ' · ' + uses : "") + '</button>';
-  } else if (mode === "resource") {
+  if (mode === "resource") {
     const resource = resources.find((item) => item.id === ability.resourceId);
     badge = tr(language, "spend") + (resource ? " · " + number(ability.cost) + " " + esc(resource.name) : "");
     action = '<button type="button" class="mc-use" data-act="use" data-ability="' + esc(ability.id) + '">' + tr(language, "use") + (uses ? ' · ' + uses : "") + '</button>';
