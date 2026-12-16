@@ -14,14 +14,14 @@ type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "c
 type Attribute = { id: string; label: string; value: string };
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth: boolean; formula?: string; options?: string[]; roundDecrement?: number; diceSides?: number };
 type AbilityMode = "info" | "resource" | "roll" | "effect";
-type Ability = { id: string; name: string; description: string; mode: AbilityMode; resourceId: string; cost: number; rollFormula: string; rollOutput: "sum" | "individual"; rollBonus: number; effectTarget: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId: string; effectOperation: "add" | "set" | "toggle"; effectValue: number; conditionId?: string; effectDurationRounds?: number; trigger: "manual" | "roundStart" | "roundEnd"; target: "self" | "selected" | "all" };
+type Ability = { id: string; name: string; description: string; mode: AbilityMode; resourceId: string; cost: number; rollFormula: string; rollOutput: "sum" | "individual"; rollBonus: number; effectTarget: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId: string; effectOperation: "add" | "set" | "toggle"; effectValue: number; conditionId?: string; effectDurationRounds?: number; trigger: "manual" | "roundStart" | "roundEnd"; target: "self" | "selected" | "all"; actionType?: "action" | "bonus" | "reaction" | "free" };
 type ElementTheme = "blood" | "death" | "knowledge" | "energy" | "custom";
 type SheetAppearance = { symbol: string; accentColor: string; font: "cinzel" | "serif" | "sans" | "fantasy" | "mono"; border: "ornate" | "clean" | "minimal"; background: "dark" | "parchment" };
 type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; conditions: ConditionDefinition[]; appearance: SheetAppearance; damageReduction: { enabled: boolean; value: number }; damageDefense: DamageDefenseProfile; createdAt: number };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; activeConditions: ActiveCondition[]; abilityUses: Record<string, number>; damageReduction?: number; temporaryHp?: number };
 
-const VERSION = "0.9.0";
+const VERSION = "0.9.1";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -164,10 +164,13 @@ const extra: Record<Language, Record<string, string>> = {
     portraitNoToken:"Selecione no mapa um token que tenha imagem e tente de novo.", portraitBadUrl:"Cole um link que comece com https://",
     chosenElement:"Elemento da criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statConditions:"Condições",
     libraryKicker:"BESTIÁRIO DO MESTRE", openSheet:"Abrir ficha", vitality:"Vitalidade",
-    conditions:"Condições", conditionsHelp:"Defina estados que podem ser aplicados às criaturas e acompanhar sua duração em rodadas.", noConditions:"Nenhuma condição definida.",
+    conditions:"Condições", conditionsHelp:"Defina estados com efeitos recorrentes, bônus, penalidades e restrições de ações.", noConditions:"Nenhuma condição definida.",
     conditionName:"Nome da condição", conditionDescription:"Descrição e efeitos narrativos", conditionIcon:"Ícone", durationRounds:"Duração (rodadas; 0 = permanente)", stacking:"Acúmulo", stackRefresh:"Renovar duração", stackAdd:"Acumular", stackReplace:"Substituir",
+    rollModifier:"Bônus / penalidade em rolagens", incomingDamageModifier:"Modificador de dano recebido (+ reduz / − aumenta)", blockedActionTypes:"Tipos de ação impedidos", noBlockedActions:"Nenhum", actionType:"Tipo de ação", actionStandard:"Ação", actionBonus:"Ação bônus", actionReaction:"Reação", actionFree:"Ação livre",
+    periodicEffect:"Efeito por rodada (ao fechar a rodada)", periodicNone:"Sem efeito recorrente", periodicDamage:"Dano contínuo", periodicHealing:"Cura por rodada", periodicResource:"Barra de vida afetada", periodicAmount:"Quantidade fixa", periodicFormula:"Fórmula de dados (opcional)", periodicDamageType:"Tipo de dano", periodicHelp:"Use quantidade fixa ou fórmula (ex.: 1d6+2). O efeito é aplicado antes de a duração da condição diminuir.", noHealthResource:"Cadastre uma barra de vida para usar dano ou cura recorrente.",
+   
     linkedState:"Estado associado", stateValue:"Valor do estado", stateOptions:"Opções do seletor", stateOptionsHint:"Normal, Alerta, Exposto", initialState:"Estado inicial", calculatedFormula:"Fórmula calculada", calculatedHelp:"Use @{ID do recurso} ou @{nome do atributo}, com +, -, *, / e parênteses.",
-    roundDecrement:"Redução por rodada", diceSides:"Faces do dado", trigger:"Gatilho", triggerManual:"Manual", triggerRoundStart:"Início da rodada", triggerRoundEnd:"Fim da rodada", none:"Nenhum", effectCondition:"Aplicar condição",
+    roundDecrement:"Redução por rodada", diceSides:"Faces do dado", trigger:"Gatilho", triggerManual:"Manual", triggerRoundStart:"Início da rodada", triggerRoundEnd:"Fim da rodada", none:"Nenhum", effectCondition:"Aplicar condição", actionStandard:"Ação", actionBonus:"Ação bônus", actionReaction:"Reação", actionFree:"Ação livre",
     activeConditions:"Condições ativas", noActiveConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover condição", roundsShort:"rod.", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.",
     charges:"Cargas", countdown:"Contador regressivo", dicePool:"Reserva de dados", calculated:"Valor calculado", state:"Seletor de estado"
   },
@@ -179,10 +182,13 @@ const extra: Record<Language, Record<string, string>> = {
     portraitNoToken:"Selecciona en el mapa un token con imagen e inténtalo de nuevo.", portraitBadUrl:"Pega un enlace que empiece con https://",
     chosenElement:"Elemento de la criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statConditions:"Condições",
     libraryKicker:"BESTIARIO DEL DIRECTOR", openSheet:"Abrir ficha", vitality:"Vitalidad",
-    conditions:"Condiciones", conditionsHelp:"Define estados que pueden aplicarse a las criaturas y seguir su duración en rondas.", noConditions:"No hay condiciones definidas.",
+    conditions:"Condiciones", conditionsHelp:"Define estados con efectos recurrentes, bonificaciones, penalizaciones y restricciones de acciones.", noConditions:"No hay condiciones definidas.",
     conditionName:"Nombre de la condición", conditionDescription:"Descripción y efectos narrativos", conditionIcon:"Icono", durationRounds:"Duración (rondas; 0 = permanente)", stacking:"Acumulación", stackRefresh:"Renovar duración", stackAdd:"Acumular", stackReplace:"Reemplazar",
+    rollModifier:"Bonificación / penalización en tiradas", incomingDamageModifier:"Modificador del daño recibido (+ reduce / − aumenta)", blockedActionTypes:"Tipos de acción impedidos", noBlockedActions:"Ninguno", actionType:"Tipo de acción", actionStandard:"Acción", actionBonus:"Acción adicional", actionReaction:"Reacción", actionFree:"Acción gratuita",
+    periodicEffect:"Efecto por ronda (al cerrar la ronda)", periodicNone:"Sin efecto recurrente", periodicDamage:"Daño continuo", periodicHealing:"Curación por ronda", periodicResource:"Barra de vida afectada", periodicAmount:"Cantidad fija", periodicFormula:"Fórmula de dados (opcional)", periodicDamageType:"Tipo de daño", periodicHelp:"Usa una cantidad fija o fórmula (ej.: 1d6+2). El efecto se aplica antes de que disminuya la duración.", noHealthResource:"Configura una barra de vida para usar daño o curación recurrente.",
+    
     linkedState:"Estado asociado", stateValue:"Valor del estado", stateOptions:"Opciones del selector", stateOptionsHint:"Normal, Alerta, Expuesto", initialState:"Estado inicial", calculatedFormula:"Fórmula calculada", calculatedHelp:"Usa @{ID del recurso} o @{nombre del atributo}, con +, -, *, / y paréntesis.",
-    roundDecrement:"Reducción por ronda", diceSides:"Caras del dado", trigger:"Disparador", triggerManual:"Manual", triggerRoundStart:"Inicio de ronda", triggerRoundEnd:"Fin de ronda", none:"Ninguno", effectCondition:"Aplicar condición",
+    roundDecrement:"Reducción por ronda", diceSides:"Caras del dado", trigger:"Disparador", triggerManual:"Manual", triggerRoundStart:"Inicio de ronda", triggerRoundEnd:"Fin de ronda", none:"Ninguno", effectCondition:"Aplicar condición", actionStandard:"Acción", actionBonus:"Acción adicional", actionReaction:"Reacción", actionFree:"Acción gratuita",
     activeConditions:"Condiciones activas", noActiveConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar condición", roundsShort:"rondas", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.",
     charges:"Cargas", countdown:"Cuenta regresiva", dicePool:"Reserva de dados", calculated:"Valor calculado", state:"Selector de estado"
   },
@@ -194,10 +200,13 @@ const extra: Record<Language, Record<string, string>> = {
     portraitNoToken:"Select a token with an image on the map and try again.", portraitBadUrl:"Paste a link starting with https://",
     chosenElement:"Creature element", statAttributes:"Attributes", statResources:"Resources", statAbilities:"Abilities", statConditions:"Conditions",
     libraryKicker:"GAME MASTER BESTIARY", openSheet:"Open sheet", vitality:"Vitality",
-    conditions:"Conditions", conditionsHelp:"Define states that can be applied to creatures and tracked by round duration.", noConditions:"No conditions defined.",
+    conditions:"Conditions", conditionsHelp:"Define states with recurring effects, bonuses, penalties and action restrictions.", noConditions:"No conditions defined.",
     conditionName:"Condition name", conditionDescription:"Description and narrative effects", conditionIcon:"Icon", durationRounds:"Duration (rounds; 0 = permanent)", stacking:"Stacking", stackRefresh:"Refresh duration", stackAdd:"Stack", stackReplace:"Replace",
+    rollModifier:"Roll bonus / penalty", incomingDamageModifier:"Incoming damage modifier (+ reduces / − increases)", blockedActionTypes:"Blocked action types", noBlockedActions:"None", actionType:"Action type", actionStandard:"Action", actionBonus:"Bonus action", actionReaction:"Reaction", actionFree:"Free action",
+    periodicEffect:"Per-round effect (at round end)", periodicNone:"No recurring effect", periodicDamage:"Damage over time", periodicHealing:"Healing per round", periodicResource:"Affected health bar", periodicAmount:"Fixed amount", periodicFormula:"Dice formula (optional)", periodicDamageType:"Damage type", periodicHelp:"Use a fixed amount or formula (e.g. 1d6+2). The effect applies before condition duration decreases.", noHealthResource:"Configure a health bar to use recurring damage or healing.",
+    
     linkedState:"Linked state", stateValue:"State value", stateOptions:"Selector options", stateOptionsHint:"Normal, Alert, Exposed", initialState:"Initial state", calculatedFormula:"Calculated formula", calculatedHelp:"Use @{resource ID} or @{attribute name}, with +, -, *, / and parentheses.",
-    roundDecrement:"Decrease per round", diceSides:"Die sides", trigger:"Trigger", triggerManual:"Manual", triggerRoundStart:"Round start", triggerRoundEnd:"Round end", none:"None", effectCondition:"Apply condition",
+    roundDecrement:"Decrease per round", diceSides:"Die sides", trigger:"Trigger", triggerManual:"Manual", triggerRoundStart:"Round start", triggerRoundEnd:"Round end", none:"None", effectCondition:"Apply condition", actionStandard:"Action", actionBonus:"Bonus action", actionReaction:"Reaction", actionFree:"Free action",
     activeConditions:"Active conditions", noActiveConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove condition", roundsShort:"rnd.", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.",
     charges:"Charges", countdown:"Countdown", dicePool:"Dice pool", calculated:"Calculated value", state:"State selector"
   }
@@ -266,7 +275,8 @@ function normalizeAbility(value: unknown): Ability {
     effectTarget, effectResourceId:text(row.effectResourceId), effectOperation, effectValue:num(row.effectValue),
     conditionId:text(row.conditionId), effectDurationRounds:Math.max(0, num(row.effectDurationRounds)),
     trigger:row.trigger === "roundStart" || row.trigger === "roundEnd" ? row.trigger : "manual",
-    target:row.target === "all" || row.target === "selected" ? row.target : "self"
+    target:row.target === "all" || row.target === "selected" ? row.target : "self",
+    actionType:row.actionType === "bonus" || row.actionType === "reaction" || row.actionType === "free" ? row.actionType : "action"
   };
 }
 function normalizeCreature(value: unknown): Creature | null {
