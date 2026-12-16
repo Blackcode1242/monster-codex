@@ -908,9 +908,9 @@ async function openInstancePage(itemId: string): Promise<void> {
     app.innerHTML = renderInstance(linked, editable);
     document.querySelector("#instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
 
-    const saveLinked = async function (showNotice = true): Promise<void> {
+    const saveLinked = async function (showNotice = true, readForm = true): Promise<void> {
       const next: Record<string, ResourceState> = Object.assign({}, linked.resourceState);
-      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-resource-id]").forEach(function (input) {
+      if (readForm) document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-resource-id]").forEach(function (input) {
         const id = input.dataset.resourceId || "";
         const resource = template.resources.find(function (item) { return item.id === id; });
         if (!resource) return;
@@ -922,8 +922,10 @@ async function openInstancePage(itemId: string): Promise<void> {
         next[id] = state;
       });
       linked.resourceState = next;
-      linked.damageReduction = num(document.querySelector<HTMLInputElement>("[data-instance-damage-reduction]")?.value ?? linked.damageReduction);
-      linked.temporaryHp = num(document.querySelector<HTMLInputElement>("[data-instance-temporary-hp]")?.value ?? linked.temporaryHp);
+      if (readForm) {
+        linked.damageReduction = num(document.querySelector<HTMLInputElement>("[data-instance-damage-reduction]")?.value ?? linked.damageReduction);
+        linked.temporaryHp = num(document.querySelector<HTMLInputElement>("[data-instance-temporary-hp]")?.value ?? linked.temporaryHp);
+      }
       await OBR.scene.items.updateItems([item], function (items) {
         items.forEach(function (sceneItem) {
           const latest = sceneItem.metadata[META_KEY];
@@ -955,7 +957,7 @@ async function openInstancePage(itemId: string): Promise<void> {
           const result = executeAbility(ability, template, linked, 1);
           const output = document.querySelector<HTMLOutputElement>('[data-action-output="' + ability.id + '"]');
           if (!result.ok) { if (output) output.textContent = result.message; else alert(result.message); return; }
-          void saveLinked(false).then(function () {
+          void saveLinked(false, false).then(function () {
             if (output) output.textContent = result.message;
             else void openInstancePage(itemId);
           }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
@@ -966,12 +968,12 @@ async function openInstancePage(itemId: string): Promise<void> {
         const definition = template.conditions.find(function (condition) { return condition.id === id; });
         if (!definition) return;
         applyCondition(linked, definition, 1);
-        void saveLinked(false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+        void saveLinked(false, false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
       });
       document.querySelectorAll<HTMLButtonElement>("[data-remove-active-condition]").forEach(function (button) {
         button.addEventListener("click", function () {
           if (!removeCondition(linked, button.dataset.removeActiveCondition || "")) return;
-          void saveLinked(false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+          void saveLinked(false, false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
         });
       });
       document.querySelectorAll<HTMLButtonElement>("[data-resource-roll]").forEach(function (button) {
@@ -984,7 +986,7 @@ async function openInstancePage(itemId: string): Promise<void> {
             const roll = rollDice("1d" + (resource.diceSides || 6));
             state.current = Math.max(0, state.current - 1);
             linked.resourceState[resource.id] = state;
-            void saveLinked(false).then(function () {
+            void saveLinked(false, false).then(function () {
               const output = document.querySelector<HTMLOutputElement>('[data-resource-roll-output="' + resource.id + '"]');
               if (output) output.textContent = formatDiceRoll(roll, "sum");
               const count = button.closest(".instance-resource")?.querySelector(".resource-label span");
