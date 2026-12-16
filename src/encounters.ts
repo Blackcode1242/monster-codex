@@ -773,7 +773,6 @@ export async function renderEncounterInstancePage(
     const resources = creature.resources || [];
     const attributesData = creature.attributes || [];
     const abilitiesData = creature.abilities || [];
-    instance.activeConditions = normalizeActiveConditions(instance.activeConditions);
     instance.abilityUses = instance.abilityUses || {};
     let resourceMarkup = "";
     if (!resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
@@ -821,7 +820,7 @@ export async function renderEncounterInstancePage(
           const action = editable && ability.mode && ability.mode !== "info" && trigger === "manual"
             ? '<button type="button" class="ability-action-button" data-enc-ability="' + escapeHtml(ability.id) + '">' + tr(language, "useAbility") + '</button>' : "";
           const triggerNote = trigger !== "manual" ? '<small class="field-help">' + tr(language, trigger === "roundStart" ? "roundStart" : "roundEnd") + '</small>' : "";
-          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + triggerNote + '<output class="instance-action-output" data-enc-action-output="' + escapeHtml(ability.id) + '"></output></article>';
+          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + triggerNote + '<output class="ability-roll-result" data-enc-action-output="' + escapeHtml(ability.id) + '"></output></article>';
         }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
