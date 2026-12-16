@@ -8,7 +8,7 @@ type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state";
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean; formula?:string; options?:string[]; roundDecrement?:number; diceSides?:number };
 type Ability = { id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"|"condition"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all" };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; damageDefense?: DamageDefenseProfile; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; conditions?:ConditionDefinition[] };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; damageDefense?: DamageDefenseProfile; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; conditions:ConditionDefinition[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; activeConditions?:ActiveCondition[]; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
@@ -223,7 +223,7 @@ function resourceRow(
     return '<div class="mc-res"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1" aria-label="−1">−</button>' + clockMarkup(resource.name, state.current, state.maximum, true) + '<button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1" aria-label="+1">+</button></div>';
   }
   if (resource.kind === "charges" || resource.kind === "countdown" || resource.kind === "dicePool") {
-    return '<div class="mc-res is-number"><span class="mc-res-name">' + esc(resource.name) + (resource.kind === "dicePool" ? ' · d' + (resource.diceSides || 6) : "") + '</span><div class="mc-res-control"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1">−</button><strong>' + state.current + ' / ' + state.maximum + '</strong><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1">+</button>' + (resource.kind === "dicePool" ? '<button type="button" class="mc-use" data-act="roll-pool" data-res="' + id + '">🎲</button>' : "") + '</div></div>';
+    return '<div class="mc-res is-number"><span class="mc-res-name">' + esc(resource.name) + (resource.kind === "dicePool" ? ' · d' + (resource.diceSides || 6) : "") + '</span><div class="mc-res-control"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1">−</button><strong>' + state.current + ' / ' + state.maximum + '</strong><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1">+</button>' + (resource.kind === "dicePool" ? '<button type="button" class="mc-use" data-act="roll-pool" data-res="' + id + '">🎲</button>' : "") + '</div><output data-pool-output="' + id + '"></output></div>';
   }
   if (resource.kind === "number") {
     return '<div class="mc-res is-number"><span class="mc-res-name">' + esc(resource.name) + '</span><div class="mc-res-control"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1">−</button><strong>' + esc(state.value || "0") + '</strong><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1">+</button></div></div>';
@@ -270,7 +270,7 @@ function conditionBlock(language:Language, linked:LinkedToken):string {
     ? '<div class="mc-condition-add"><select id="mc-condition-choice">' + available.map((condition) => '<option value="' + esc(condition.id) + '">' + esc(condition.icon + " " + condition.name) + '</option>').join("") + '</select><button type="button" class="mc-use" data-act="apply-condition">' + tr(language, "applyCondition") + '</button></div>'
     : "";
   return '<section class="mc-rule-section"><h3>' + tr(language, "activeConditions") + '</h3>' +
-    (chips ? '<div class="condition-chip-list">' + chips + '</div>' : '<p class="mc-message">' + tr(language, "noActiveConditions") + '</p>') + select + '</section>';
+    (chips ? '<div class="condition-chip-list">' + chips + '</div>' : '<p class="mc-message">' + tr(language, "noActiveConditions") + '</p>') + select + '<output id="mc-condition-feedback"></output></section>';
 }
 
 function newInstanceId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
@@ -513,8 +513,8 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (input && input.id === "mc-temporary-hp" && event.key === "Enter") { event.preventDefault(); app.querySelector<HTMLElement>("[data-act='set-temp']")?.click(); }
   };
   app.onchange = (event) => {
-    const input = event.target as HTMLInputElement;
-    const resourceId = input?.dataset?.resText;
+    const input = event.target as HTMLInputElement | HTMLSelectElement;
+    const resourceId = input?.dataset?.resText || input?.dataset?.resSelect;
     if (!resourceId) return;
     void run((draft, creature) => {
       const resource = creature.resources.find((item) => item.id === resourceId); if (!resource) return;
