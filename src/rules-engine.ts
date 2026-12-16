@@ -400,9 +400,10 @@ export function applyPeriodicConditionEffects(creature: RuleCreature, instance: 
     }
     amount = Math.max(0, Math.floor(amount * Math.max(1, condition.stacks || 1)));
     if (effect.type === "healing") {
-      const healed = Math.min(state.maximum || Number.MAX_SAFE_INTEGER, amount);
-      state.current = Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + healed);
-      messages.push(condition.name + ": +" + healed);
+      const maximum = state.maximum || Number.MAX_SAFE_INTEGER;
+      const before = state.current;
+      state.current = Math.min(maximum, state.current + amount);
+      messages.push(condition.name + ": +" + (state.current - before));
     } else {
       const adjustedAmount = Math.max(0, amount - conditionIncomingDamageModifier(instance));
       const result = resolveDamage({
