@@ -1441,3 +1441,52 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .encounter-round-control { align-items: flex-start; flex-direction: column; }
   .encounter-instance-row .instance-number { align-self: flex-start; }
 }
+
+
+/* Mechanical condition editors */
+.condition-blocked-actions,
+.condition-periodic-editor {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.condition-blocked-actions select {
+  width: 100%;
+  min-height: 82px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--surface-deep);
+  font-size: 10px;
+}
+.condition-blocked-actions select option:checked {
+  color: var(--gold-bright);
+  background: var(--surface);
+}
+.condition-periodic-editor {
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--element, var(--gold)) 24%, var(--line));
+  border-radius: 7px;
+  background: rgba(0,0,0,.14);
+}
+.condition-periodic-editor label {
+  display: grid;
+  gap: 5px;
+}
+.condition-periodic-editor select,
+.condition-periodic-editor input {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--surface-deep);
+  font-size: 11px;
+}
+.condition-periodic-editor small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+}

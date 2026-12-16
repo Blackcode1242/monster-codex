@@ -1,13 +1,13 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup as bar, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, type DamageDefenseProfile } from "./rules";
-import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, evaluateCalculatedValue, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
+import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, evaluateCalculatedValue, conditionIncomingDamageModifier, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
 import { rollDice, formatDiceRoll } from "./dice";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state";
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean; formula?:string; options?:string[]; roundDecrement?:number; diceSides?:number };
-type Ability = { id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"|"condition"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all" };
+type Ability = { id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"|"condition"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all"; actionType?:"action"|"bonus"|"reaction"|"free" };
 type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; damageDefense?: DamageDefenseProfile; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities: Ability[]; conditions:ConditionDefinition[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; activeConditions?:ActiveCondition[]; temporaryHp?: number; damageReduction?: number };
@@ -363,15 +363,16 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
         const rawDamage = Math.abs(delta);
         if (applyReduction) {
           const result = resolveDamage({
-            amount:rawDamage, damageType, defenses:normalizeDamageDefense(creature.damageDefense),
+            amount:Math.max(0, rawDamage - conditionIncomingDamageModifier({ activeConditions:draft.activeConditions })), damageType, defenses:normalizeDamageDefense(creature.damageDefense),
             flatReduction:number(draft.damageReduction), temporaryHp:number(draft.temporaryHp), currentHp:state.current
           });
           draft.temporaryHp = result.remainingTemporaryHp;
           state.current = result.remainingHp;
         } else {
-          const absorbed = Math.min(number(draft.temporaryHp), rawDamage);
+          const adjustedDamage = Math.max(0, rawDamage - conditionIncomingDamageModifier({ activeConditions:draft.activeConditions }));
+          const absorbed = Math.min(number(draft.temporaryHp), adjustedDamage);
           draft.temporaryHp = Math.max(0, number(draft.temporaryHp) - absorbed);
-          state.current = Math.max(0, state.current - (rawDamage - absorbed));
+          state.current = Math.max(0, state.current - (adjustedDamage - absorbed));
         }
       } else {
         state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + delta));

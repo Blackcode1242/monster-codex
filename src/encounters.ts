@@ -2,7 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { rollDice, formatDiceRoll } from "./dice";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, damageTypeLabel, type DamageDefenseProfile } from "./rules";
-import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, advanceRoundState, evaluateCalculatedValue, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
+import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, advanceRoundState, evaluateCalculatedValue, conditionIncomingDamageModifier, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
 
 export type CreatureRecord = {
   id: string;
@@ -15,7 +15,7 @@ export type CreatureRecord = {
   sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
   resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean; formula?:string; options?:string[]; roundDecrement?:number; diceSides?:number }>;
-  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all" }>;
+  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all"; actionType?:"action"|"bonus"|"reaction"|"free" }>;
   conditions: ConditionDefinition[];
   appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string };
   damageReduction?: { enabled?: boolean; value?: number };
@@ -57,7 +57,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"O gerenciamento de encontros está disponível apenas para o Mestre.",
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
-    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", conditions:"Condições", activeConditions:"Condições ativas", noneConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover", durationRounds:"Duração (rodadas)", stacking:"Acúmulo", round:"Rodada", nextRound:"Avançar rodada", advancedRound:"Rodada {round} iniciada", expiredConditions:"Condições expiradas", countdownsTicked:"Contadores avançaram", autoActions:"Ações automáticas", roundsShort:"rod.", noStateOptions:"Sem opções de estado", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.", effectCondition:"Aplicar condição", roundStart:"Início da rodada", roundEnd:"Fim da rodada", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", current:"Atual", maximum:"Máximo",
+    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", conditions:"Condições", activeConditions:"Condições ativas", noneConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover", durationRounds:"Duração (rodadas)", stacking:"Acúmulo", round:"Rodada", nextRound:"Avançar rodada", advancedRound:"Rodada {round} iniciada", expiredConditions:"Condições expiradas", countdownsTicked:"Contadores avançaram", autoActions:"Ações automáticas", conditionEffects:"Efeitos de condições", roundsShort:"rod.", noStateOptions:"Sem opções de estado", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.", effectCondition:"Aplicar condição", roundStart:"Início da rodada", roundEnd:"Fim da rodada", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", current:"Atual", maximum:"Máximo",
     defense:"Defesa", damageReduction:"Redução de dano", temporaryHp:"Vida temporária", useAbility:"Executar", unlink:"Desvincular ficha", unlinkConfirm:"Desvincular a ficha deste token?",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
@@ -89,7 +89,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"La gestión de encuentros está disponible solo para el Director.",
     sceneError:"Abre una escena de Owlbear para preparar y gestionar encuentros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCUENTRO", instanceHelp:"Estado exclusivo de esta criatura en este encuentro.",
-    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", conditions:"Condiciones", activeConditions:"Condiciones activas", noneConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar", durationRounds:"Duración (rondas)", stacking:"Acumulación", round:"Ronda", nextRound:"Avanzar ronda", advancedRound:"Ronda {round} iniciada", expiredConditions:"Condiciones expiradas", countdownsTicked:"Contadores avanzaron", autoActions:"Acciones automáticas", roundsShort:"rondas", noStateOptions:"Sin opciones de estado", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.", effectCondition:"Aplicar condición", roundStart:"Inicio de ronda", roundEnd:"Fin de ronda", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", current:"Actual", maximum:"Máximo",
+    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", conditions:"Condiciones", activeConditions:"Condiciones activas", noneConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar", durationRounds:"Duración (rondas)", stacking:"Acumulación", round:"Ronda", nextRound:"Avanzar ronda", advancedRound:"Ronda {round} iniciada", expiredConditions:"Condiciones expiradas", countdownsTicked:"Contadores avanzaron", autoActions:"Acciones automáticas", conditionEffects:"Efectos de condiciones", roundsShort:"rondas", noStateOptions:"Sin opciones de estado", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.", effectCondition:"Aplicar condición", roundStart:"Inicio de ronda", roundEnd:"Fin de ronda", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", current:"Actual", maximum:"Máximo",
     on:"Activado", off:"Desactivado", saveState:"Guardar estado", saved:"Estado de la criatura guardado.",
     stateError:"No se pudo guardar el estado de esta instancia.", close:"Cerrar ficha",
     missingInstance:"Esta instancia ya no existe en este encuentro. Abre de nuevo la gestión para actualizar los datos.",
@@ -120,7 +120,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"Encounter management is available to the Game Master only.",
     sceneError:"Open an Owlbear scene to prepare and manage encounters.",
     instanceSheet:"INDIVIDUAL SHEET · ENCOUNTER", instanceHelp:"State belonging only to this creature in this encounter.",
-    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", conditions:"Conditions", activeConditions:"Active conditions", noneConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove", durationRounds:"Duration (rounds)", stacking:"Stacking", round:"Round", nextRound:"Advance round", advancedRound:"Round {round} started", expiredConditions:"Expired conditions", countdownsTicked:"Countdowns ticked", autoActions:"Automatic actions", roundsShort:"rnd.", noStateOptions:"No state options", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.", effectCondition:"Apply condition", roundStart:"Round start", roundEnd:"Round end", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", current:"Current", maximum:"Maximum",
+    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", conditions:"Conditions", activeConditions:"Active conditions", noneConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove", durationRounds:"Duration (rounds)", stacking:"Stacking", round:"Round", nextRound:"Advance round", advancedRound:"Round {round} started", expiredConditions:"Expired conditions", countdownsTicked:"Countdowns ticked", autoActions:"Automatic actions", conditionEffects:"Condition effects", roundsShort:"rnd.", noStateOptions:"No state options", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.", effectCondition:"Apply condition", roundStart:"Round start", roundEnd:"Round end", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", current:"Current", maximum:"Maximum",
     on:"On", off:"Off", saveState:"Save state", saved:"Creature state saved.",
     stateError:"Could not save this instance state.", close:"Close sheet",
     missingInstance:"This instance no longer exists in this encounter. Reopen the manager to refresh the data.",
@@ -326,7 +326,7 @@ export async function renderEncounterManager(
           const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
           const reduction = Math.max(0, Number(instance.damageReduction ?? (entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0)) || 0);
           const result = resolveDamage({
-            amount:damage, damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
+            amount:Math.max(0, damage - conditionIncomingDamageModifier({ activeConditions:instance.activeConditions || [] })), damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
             flatReduction:reduction, temporaryHp:temporary, currentHp:current
           });
           instance.temporaryHp = result.remainingTemporaryHp;
@@ -543,7 +543,8 @@ export async function renderEncounterManager(
           const details = [
             result.expired.length ? tr(language, "expiredConditions") + ": " + result.expired.join(", ") : "",
             result.ticked.length ? tr(language, "countdownsTicked") + ": " + result.ticked.join(", ") : "",
-            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : ""
+            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : "",
+            result.periodic.length ? tr(language, "conditionEffects") + ": " + result.periodic.join(", ") : ""
           ].filter(Boolean);
           if (details.length) notice += " · " + details.join(" · ");
           paint();
