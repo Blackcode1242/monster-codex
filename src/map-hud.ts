@@ -10,12 +10,11 @@ type AttachmentBehavior = "VISIBLE" | "SCALE" | "ROTATION" | "POSITION" | "DELET
 type BuiltinElement = "blood" | "death" | "knowledge" | "energy";
 type Element = BuiltinElement | "custom";
 type Resource = { id: string; name: string; kind: string; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
-type Phase = { id: string; name: string; description?: string; resources?: Resource[] };
-type Creature = { id: string; name: string; resources: Resource[]; element?: string; sheetPreset?: string; appearance?: { accentColor?: string; font?: string; symbol?: string }; phases?: Phase[] };
+type Creature = { id: string; name: string; resources: Resource[]; element?: string; sheetPreset?: string; appearance?: { accentColor?: string; font?: string; symbol?: string } };
 type ResourceState = { current: number; maximum: number; value?: string; enabled?: boolean };
-type SceneEncounter = { id: string; entries: Array<{ template: Creature; instances: Array<{ id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; phaseId?: string }> }> };
+type SceneEncounter = { id: string; entries: Array<{ template: Creature; instances: Array<{ id: string; tokenId?: string; resourceState?: Record<string, ResourceState> }> }> };
 type SceneData = { encounters?: SceneEncounter[] };
-type HudValue = { creature: Creature; resource: Resource; current: number; maximum: number; element: Element; phaseName: string };
+type HudValue = { creature: Creature; resource: Resource; current: number; maximum: number; element: Element };
 type Point = { x: number; y: number };
 type Bounds = { min: Point; max: Point; width: number; height?: number };
 type SceneItemLike = {
@@ -130,16 +129,23 @@ function elementOf(creature: Creature): Element {
   if (creature.sheetPreset === "minimal") return "death";
   return "knowledge";
 }
-function findHealth(creature: Creature, states: Record<string, ResourceState> = {}, phaseId?: string): HudValue | null {
-  const phase = (creature.phases || []).find((item) => item.id === phaseId);
-  const resources = (phase?.resources || []).concat(Array.isArray(creature.resources) ? creature.resources : []);
+function normalizeLegacyCreature(creature: Creature): Creature {
+  const raw = creature as Creature & { phases?: Array<{ resources?: Resource[] }> };
+  const legacyResources = Array.isArray(raw.phases) ? raw.phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : []) : [];
+  const known = new Set((raw.resources || []).map((resource) => resource.id));
+  const migrated = legacyResources.filter((resource) => !known.has(resource.id));
+  return Object.assign({}, raw, { resources:(raw.resources || []).concat(migrated) });
+}
+function findHealth(creature: Creature, states: Record<string, ResourceState> = {}): HudValue | null {
+  // Legacy phase resources were flattened into the creature during normalization.
+  const resources = Array.isArray(creature.resources) ? creature.resources : [];
   const resource = resources.find((item) => item.isHealth && item.kind === "bar")
     || resources.find((item) => item.kind === "bar" && HEALTH_NAME.test(item.name.trim()))
     || resources.find((item) => item.kind === "bar");
   if (!resource) return null;
   const state = states[resource.id] || { current: numeric(resource.current), maximum: numeric(resource.maximum) };
   const maximum = numeric(state.maximum, numeric(resource.maximum));
-  return { creature, resource, current: Math.min(numeric(state.current, numeric(resource.current)), maximum), maximum, element: elementOf(creature), phaseName:phase?.name || "" };
+  return { creature, resource, current: Math.min(numeric(state.current, numeric(resource.current)), maximum), maximum, element: elementOf(creature) };
 }
 function resolveHud(token: SceneItemLike, sceneData: SceneData): HudValue | null {
   const linked = asObject(token.metadata[INSTANCE_KEY]);
@@ -147,13 +153,13 @@ function resolveHud(token: SceneItemLike, sceneData: SceneData): HudValue | null
     const encounter = (sceneData.encounters || []).find((item) => item.id === linked.encounterId);
     for (const entry of encounter?.entries || []) {
       const instance = entry.instances.find((item) => item.id === linked.instanceId);
-      if (instance) return findHealth(entry.template, instance.resourceState || {}, instance.phaseId);
+      if (instance) return findHealth(normalizeLegacyCreature(entry.template), instance.resourceState || {});
     }
     return null;
   }
   const templateData = linked.template;
   if (!templateData || typeof templateData !== "object") return null;
-  return findHealth(templateData as Creature, asObject(linked.resourceState) as Record<string, ResourceState>, typeof linked.phaseId === "string" ? linked.phaseId : undefined);
+  return findHealth(normalizeLegacyCreature(templateData as Creature), asObject(linked.resourceState) as Record<string, ResourceState>);
 }
 
 function hudMeta(item: SceneItemLike): Record<string, unknown> { return asObject(item.metadata[HUD_KEY]); }
@@ -321,7 +327,7 @@ async function createHudItems(token: SceneItemLike, value: HudValue, g: Geometry
     .position(positionFor(rect, g.pillCenter, g.pillW, g.pillH))
     .fillColor(minimal ? "#111111" : palette.plate).fillOpacity(0.96).strokeColor(tone === "critical" || tone === "zero" ? fillColor : palette.edge).strokeOpacity(0.9).strokeWidth(tone === "zero" ? 2.2 : 1), "pillBg").build()));
   // name: shrinks to fit the bar so long names never spill out
-  const name = value.phaseName ? value.creature.name + "  ·  " + value.phaseName : value.creature.name;
+  const name = value.creature.name;
   const nameSize = Math.max(5, Math.min(g.font, (g.barW - g.gem * 0.6) / (Math.max(4, name.length) * 0.6)));
   const nameItem = makeText(name, g.barW, g.barH, g.barCenter, text, { size: nameSize, color: palette.text, bold: true, font: palette.font, outline: "#000000", strokeWidth: 2.5 }, "name", token.id);
   const pillSize = Math.max(6, Math.min(g.font * 0.9, g.pillH * 0.72));
@@ -336,7 +342,7 @@ async function createHudItems(token: SceneItemLike, value: HudValue, g: Geometry
 function stateSignature(g: Geometry, value: HudValue, mode: HudMode, settings: HudSettings): string {
   const state = mode === "full" ? value.current + "|" + value.maximum : stateLabel(value, currentLanguage());
   const appearance = value.element === "custom" ? JSON.stringify(value.creature.appearance || {}) : "";
-  return layoutSignature(g, value.element, value.creature.name + "|" + value.phaseName) + "|" + mode + "|" + state + "|" + settings.style + "|" + JSON.stringify(settings.colors) + "|" + appearance + "|" +
+  return layoutSignature(g, value.element, value.creature.name) + "|" + mode + "|" + state + "|" + settings.style + "|" + JSON.stringify(settings.colors) + "|" + appearance + "|" +
     (settings.followMovement ? "1" : "0") + (settings.followVisibility ? "1" : "0") + (settings.deleteWithToken ? "1" : "0");
 }
 
