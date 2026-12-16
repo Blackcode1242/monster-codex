@@ -426,6 +426,48 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
       void run((draft) => { draft.temporaryHp = value; });
       return;
     }
+    if (act === "apply-condition") {
+      const conditionId = app.querySelector<HTMLSelectElement>("#mc-condition-choice")?.value || "";
+      let feedback = "";
+      void run((draft, creature, round) => {
+        const condition = (creature.conditions || []).find((item) => item.id === conditionId);
+        if (!condition) return;
+        const runtime = { resourceState:draft.state, abilityUses:draft.abilityUses, activeConditions:draft.activeConditions, temporaryHp:draft.temporaryHp, damageReduction:draft.damageReduction };
+        feedback = applyCondition(runtime, condition, round).message;
+        draft.state = runtime.resourceState; draft.activeConditions = runtime.activeConditions;
+      }).then(() => {
+        const output = app.querySelector<HTMLOutputElement>("#mc-condition-feedback");
+        if (output) output.textContent = feedback;
+      });
+      return;
+    }
+    if (act === "remove-condition") {
+      const conditionId = target.dataset.condition || "";
+      void run((draft) => {
+        const runtime = { resourceState:draft.state, abilityUses:draft.abilityUses, activeConditions:draft.activeConditions, temporaryHp:draft.temporaryHp, damageReduction:draft.damageReduction };
+        removeCondition(runtime, conditionId);
+        draft.state = runtime.resourceState; draft.activeConditions = runtime.activeConditions;
+      });
+      return;
+    }
+    if (act === "roll-pool") {
+      const resourceId = target.dataset.res || "";
+      let result = "";
+      void run((draft, creature) => {
+        const resource = creature.resources.find((item) => item.id === resourceId);
+        if (!resource || resource.kind !== "dicePool") return;
+        const state = normalizeState(resource, draft.state[resourceId]);
+        if (state.current < 1) { result = tr(language, "dicePoolEmpty"); return; }
+        const roll = rollDice("1d" + (resource.diceSides || 6));
+        state.current -= 1;
+        draft.state[resourceId] = state;
+        result = formatDiceRoll(roll, "sum");
+      }, "action").then(() => {
+        const output = app.querySelector<HTMLOutputElement>('[data-pool-output="' + resourceId + '"]');
+        if (output) output.textContent = result;
+      });
+      return;
+    }
     if (act === "toggle") {
       const resourceId = target.dataset.res || "";
       void run((draft, creature) => {
