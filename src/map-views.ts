@@ -110,12 +110,12 @@ async function getLinkedToken(itemId: string): Promise<LinkedToken | null> {
     const encounter = data.encounters.find((candidate) => candidate.id === raw.encounterId);
     for (const entry of encounter?.entries || []) {
       const instance = entry.instances.find((candidate) => candidate.id === raw.instanceId);
-      if (instance) return { item, creature:entry.template, state:instance.resourceState || {}, encounterId:encounter!.id, instanceId:instance.id, phaseId:instance.phaseId, abilityUses:usesOf(instance.abilityUses), temporaryHp:number(instance.temporaryHp), damageReduction:number(instance.damageReduction ?? entry.template.damageReduction?.value) };
+      if (instance) return { item, creature:entry.template, state:instance.resourceState || {}, encounterId:encounter!.id, instanceId:instance.id, phaseId:instance.phaseId, abilityUses:usesOf(instance.abilityUses), temporaryHp:number(instance.temporaryHp), damageReduction:number(instance.damageReduction ?? (entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0)) };
     }
     return null;
   }
   if (!raw.template || typeof raw.template !== "object") return null;
-  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp), damageReduction:number(raw.damageReduction ?? obj(obj(raw.template).damageReduction).value) };
+  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp), damageReduction:number(raw.damageReduction ?? (obj(obj(raw.template).damageReduction).enabled ? obj(obj(raw.template).damageReduction).value : 0)) };
 }
 
 /** Applies a change to the linked creature, wherever its state lives (encounter instance or the token itself). */
@@ -134,7 +134,7 @@ async function mutateLinked(itemId: string, change: (draft: Draft, creature: Cre
       if (instance) { target = instance; template = entry.template; break; }
     }
     if (!target) throw new Error("Encounter instance was not found");
-    const draft: Draft = { state:Object.assign({}, target.resourceState || {}), phaseId:target.phaseId, abilityUses:usesOf(target.abilityUses), temporaryHp:number(target.temporaryHp), damageReduction:number(target.damageReduction ?? template.damageReduction?.value) };
+    const draft: Draft = { state:Object.assign({}, target.resourceState || {}), phaseId:target.phaseId, abilityUses:usesOf(target.abilityUses), temporaryHp:number(target.temporaryHp), damageReduction:number(target.damageReduction ?? (template.damageReduction?.enabled ? template.damageReduction.value : 0)) };
     change(draft, template);
     target.resourceState = draft.state;
     target.phaseId = draft.phaseId;
@@ -150,7 +150,7 @@ async function mutateLinked(itemId: string, change: (draft: Draft, creature: Cre
       for (const target of drafts) {
         const raw = obj(target.metadata[INSTANCE_KEY]);
         const template = (raw.template || linked.creature) as Creature;
-        const draft: Draft = { state:Object.assign({}, obj(raw.resourceState)) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp), damageReduction:number(raw.damageReduction ?? template.damageReduction?.value) };
+        const draft: Draft = { state:Object.assign({}, obj(raw.resourceState)) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp), damageReduction:number(raw.damageReduction ?? (template.damageReduction?.enabled ? template.damageReduction.value : 0)) };
         change(draft, template);
         target.metadata[INSTANCE_KEY] = Object.assign({}, raw, { resourceState:draft.state, phaseId:draft.phaseId, abilityUses:draft.abilityUses, temporaryHp:draft.temporaryHp, damageReduction:draft.damageReduction });
       }
@@ -325,7 +325,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
             resourceState:initialResourceState(creature),
             phaseId:creature.phases?.[0]?.id,
             temporaryHp:0,
-            damageReduction:number(creature.damageReduction?.value)
+            damageReduction:number(creature.damageReduction?.enabled ? creature.damageReduction.value : 0)
           };
           await OBR.scene.items.updateItems([token], (drafts) => {
             for (const draft of drafts) draft.metadata[INSTANCE_KEY] = linked;
