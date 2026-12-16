@@ -666,6 +666,17 @@ function showResource(r: Resource, state: ResourceState): string {
 function resourcesForPhase(c: Creature, phase?: Phase): Resource[] { return c.resources.concat(phase?.resources || []); }
 function attributesForPhase(c: Creature, phase?: Phase): Attribute[] { return c.attributes.concat(phase?.attributes || []); }
 function abilitiesForPhase(c: Creature, phase?: Phase): Ability[] { return c.abilities.concat(phase?.abilities || []); }
+function sheetPresentation(c: Creature): string {
+  const appearance = c.appearance || { symbol:elementSymbol(c.element), accentColor:"#dcb96b", font:"cinzel", border:"ornate", background:"dark" };
+  const fonts: Record<string, string> = { cinzel:'"Cinzel", Georgia, serif', serif:'Georgia, "Palatino Linotype", serif', sans:'Inter, Arial, sans-serif', fantasy:'Papyrus, fantasy', mono:'ui-monospace, monospace' };
+  const color = /^#[0-9a-f]{6}$/i.test(appearance.accentColor) ? appearance.accentColor : "#dcb96b";
+  return 'style="--sheet-accent:' + color + ';--sheet-font:' + (fonts[appearance.font] || fonts.cinzel) + '" data-sheet-border="' + esc(appearance.border) + '" data-sheet-background="' + esc(appearance.background) + '"';
+}
+function abilityButton(ability: Ability, prefix = "instance"): string {
+  if (ability.mode !== "resource" && ability.mode !== "roll" && ability.mode !== "effect") return "";
+  return '<button type="button" class="ability-action-button" data-' + prefix + '-ability="' + esc(ability.id) + '">' + tr("useAbility") + '</button>' +
+    (ability.mode === "roll" ? '<output class="ability-roll-result" data-roll-output="' + esc(ability.id) + '"></output>' : "");
+}
 
 function duplicateCreature(source: Creature): void {
   const resourceIds = new Map<string, string>();
@@ -697,7 +708,7 @@ function openSheet(id: string): void {
   if (!c || !dialog || !body) return;
   document.querySelector<HTMLElement>("#sheet-title")!.textContent = c.name;
   document.querySelector<HTMLElement>("#sheet-subtitle")!.textContent = [c.system, c.category].filter(Boolean).join(" · ") || tr("unknownSystem");
-  let markup = '<header class="sheet-hero element-' + c.element + '">' + portraitMarkup(c, "sheet-hero-portrait") + '<div><span class="element-name">' + tr(c.element) + '</span><h2>' + esc(c.name) + '</h2><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>';
+  let markup = '<header class="sheet-hero element-' + c.element + '">' + portraitMarkup(c, "sheet-hero-portrait") + '<div><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h2>' + esc(c.name) + '</h2><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>';
   if (c.description) markup += '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>';
   if (c.attributes.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div><div class="attribute-grid">' + c.attributes.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value || "—") + '</strong></div>'; }).join("") + '</div></section>';
   if (c.resources.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("resources") + '</h3></div><div class="sheet-resource-list">' + c.resources.map(function (r) {
@@ -709,7 +720,10 @@ function openSheet(id: string): void {
   if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
   if (c.phases.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("phases") + '</h3></div><div class="sheet-ability-list">' + c.phases.map(function (phase) { return '<article class="sheet-ability"><h4>' + esc(phase.name) + '</h4><p>' + esc(phase.description || "—") + '</p></article>'; }).join("") + '</div></section>';
   body.dataset.element = c.element;
-  body.className = "sheet-body element-" + c.element;
+  body.className = "sheet-body sheet-customized element-" + c.element;
+  body.setAttribute("style", sheetPresentation(c).match(/style="([^"]+)"/)?.[1] || "");
+  body.dataset.sheetBorder = c.appearance.border;
+  body.dataset.sheetBackground = c.appearance.background;
   body.innerHTML = markup;
   document.querySelector<HTMLButtonElement>("#sheet-edit")!.onclick = function () { dialog.close(); openEditor(c); };
   document.querySelector<HTMLButtonElement>("#sheet-duplicate")!.onclick = function () { dialog.close(); duplicateCreature(c); };
@@ -802,8 +816,10 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
     resourceMarkup += '<div class="instance-resource' + (r.kind === "bar" || r.kind === "clock" ? " is-bar" : "") + '">' + preview + controls + '</div>';
   });
   const attributes = attributesList.length ? '<div class="attribute-grid">' + attributesList.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
-  const abilities = abilitiesList.length ? '<div class="sheet-ability-list">' + abilitiesList.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
-  return '<main class="instance-shell element-' + c.element + '" data-element="' + c.element + '"><header class="instance-header">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
+  const abilities = abilitiesList.length ? '<div class="sheet-ability-list">' + abilitiesList.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p>' + abilityButton(a) + '</article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
+  const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr("effectTemporaryHp") + '<input type="number" min="0" data-instance-temporary-hp value="' + num(linked.temporaryHp) + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr("damageReduction") + '<input type="number" min="0" data-instance-damage-reduction value="' + num(linked.damageReduction ?? c.damageReduction.value) + '" ' + (editable ? "" : "disabled") + '/></label></div></section>';
+  const appearance = sheetPresentation(c);
+  return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
 
 
@@ -850,10 +866,12 @@ async function openInstancePage(itemId: string): Promise<void> {
         });
         try {
           const phaseId = activatePhase ? (document.querySelector<HTMLSelectElement>("#instance-phase")?.value || linked.phaseId) : linked.phaseId;
+          const damageReduction = num(document.querySelector<HTMLInputElement>("[data-instance-damage-reduction]")?.value ?? linked.damageReduction);
+          const temporaryHp = num(document.querySelector<HTMLInputElement>("[data-instance-temporary-hp]")?.value ?? linked.temporaryHp);
           await OBR.scene.items.updateItems([item], function (items) {
             items.forEach(function (sceneItem) {
               const latest = sceneItem.metadata[META_KEY];
-              if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId });
+              if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId, damageReduction, temporaryHp });
             });
           });
           alert(tr("saved"));
@@ -862,6 +880,65 @@ async function openInstancePage(itemId: string): Promise<void> {
       };
       document.querySelector<HTMLButtonElement>("#instance-save")?.addEventListener("click", function () { void persistInstance(false); });
       document.querySelector<HTMLButtonElement>("#instance-activate-phase")?.addEventListener("click", function () { void persistInstance(true); });
+      document.querySelector<HTMLButtonElement>("#instance-unlink")?.addEventListener("click", async function () {
+        if (!confirm(tr("unlinkConfirm"))) return;
+        try {
+          await OBR.scene.items.updateItems([item], function (items) { items.forEach(function (sceneItem) { delete sceneItem.metadata[META_KEY]; }); });
+          alert(tr("unlinked"));
+          void OBR.modal.close(EXTENSION_ID + "/instance-sheet");
+        } catch (error) { console.error(error); alert(tr("saveFail")); }
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-instance-ability]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          const ability = abilitiesForPhase(template, template.phases.find(function (phase) { return phase.id === linked.phaseId; }) || template.phases[0]).find(function (entry) { return entry.id === button.dataset.instanceAbility; });
+          if (!ability) return;
+          if (ability.mode === "roll") {
+            try {
+              const result = rollDice(ability.rollFormula || "1d20", num(ability.rollBonus));
+              const output = document.querySelector<HTMLOutputElement>('[data-roll-output="' + ability.id + '"]');
+              if (output) output.textContent = formatDiceRoll(result, ability.rollOutput || "sum");
+            } catch (error) { alert(tr("rollError")); }
+            return;
+          }
+          void (async function () {
+            try {
+              const nextState: Record<string, ResourceState> = Object.assign({}, linked.resourceState);
+              let nextTemporaryHp = num(linked.temporaryHp);
+              let nextReduction = num(linked.damageReduction ?? template.damageReduction.value);
+              const resources = resourcesForPhase(template, template.phases.find(function (phase) { return phase.id === linked.phaseId; }) || template.phases[0]);
+              if (ability.mode === "resource") {
+                const resource = resources.find(function (entry) { return entry.id === ability.resourceId; });
+                if (!resource) return;
+                const state = stateFor(linked, resource);
+                const cost = num(ability.cost);
+                if (resource.kind === "bar" || resource.kind === "clock") { if (state.current < cost) { alert(tr("insufficient")); return; } state.current -= cost; }
+                else { const value = num(state.value); if (value < cost) { alert(tr("insufficient")); return; } state.value = String(value - cost); }
+                nextState[resource.id] = state;
+              } else if (ability.mode === "effect") {
+                const amount = num(ability.effectValue);
+                if (ability.effectTarget === "temporaryHp") nextTemporaryHp = ability.effectOperation === "set" ? amount : nextTemporaryHp + amount;
+                else if (ability.effectTarget === "damageReduction") nextReduction = ability.effectOperation === "set" ? amount : nextReduction + amount;
+                else {
+                  const resource = resources.find(function (entry) { return entry.id === ability.effectResourceId; });
+                  if (!resource) return;
+                  const state = stateFor(linked, resource);
+                  if (ability.effectOperation === "toggle" && resource.kind === "toggle") state.enabled = !state.enabled;
+                  else if (resource.kind === "bar" || resource.kind === "clock") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, ability.effectOperation === "set" ? amount : state.current + amount));
+                  else if (resource.kind === "number") state.value = String(Math.max(0, ability.effectOperation === "set" ? amount : num(state.value) + amount));
+                  nextState[resource.id] = state;
+                }
+              } else return;
+              await OBR.scene.items.updateItems([item], function (items) {
+                items.forEach(function (sceneItem) {
+                  const latest = sceneItem.metadata[META_KEY];
+                  if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:nextState, temporaryHp:nextTemporaryHp, damageReduction:nextReduction });
+                });
+              });
+              await openInstancePage(itemId);
+            } catch (error) { console.error(error); alert(tr("saveFail")); }
+          })();
+        });
+      });
     }
   } catch (error) {
     console.error("Monster Codex: unable to open token sheet", error);
