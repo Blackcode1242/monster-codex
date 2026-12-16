@@ -474,6 +474,7 @@ function bindMain(): void {
   });
   document.querySelectorAll<HTMLButtonElement>(".delete").forEach(function (button) {
     button.addEventListener("click", function () {
+      if (!canManageCreatures) return;
       const found = creatures.find(function (c) { return c.id === button.dataset.id; });
       if (!found || !confirm(tr("deleteConfirm").replace("{name}", found.name))) return;
       creatures = creatures.filter(function (c) { return c.id !== found.id; }); if (save()) render();
@@ -520,7 +521,7 @@ function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" 
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
   draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const, actionType:"action" as const }, v); }) : [];
-  draftConditions = creature ? creature.conditions.map(function (v) { return Object.assign({}, v); }) : [];
+  draftConditions = creature ? creature.conditions.map(function (v) { return Object.assign({}, v, { blockedActionTypes:(v.blockedActionTypes || []).slice(), periodicEffect:v.periodicEffect ? Object.assign({}, v.periodicEffect) : undefined }); }) : [];
   renderCollections();
   renderPortraitPreview();
   document.querySelectorAll("[data-editor-tab]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorTab === "identity"); });
@@ -598,7 +599,7 @@ function renderCollections(): void {
     const healthResources = draftResources.filter(function (resource) { return resource.kind === "bar"; });
     const defaultHealth = healthResources.find(function (resource) { return resource.isHealth; }) || healthResources[0];
     const periodic = condition.periodicEffect;
-    const periodicResourceId = periodic?.resourceId || defaultHealth?.id || "";
+    const periodicResourceId = (healthResources.find(function (resource) { return resource.id === periodic?.resourceId; }) || defaultHealth)?.id || "";
     const periodicOptions = healthResources.map(function (resource) { return '<option value="' + esc(resource.id) + '" ' + (periodicResourceId === resource.id ? "selected" : "") + '>' + esc(resource.name) + '</option>'; }).join("");
     const periodicTypeOptions = '<option value="none" ' + (!periodic ? "selected" : "") + '>' + tr("periodicNone") + '</option><option value="damage" ' + (periodic?.type === "damage" ? "selected" : "") + '>' + tr("periodicDamage") + '</option><option value="healing" ' + (periodic?.type === "healing" ? "selected" : "") + '>' + tr("periodicHealing") + '</option>';
     const blocked = condition.blockedActionTypes || [];
