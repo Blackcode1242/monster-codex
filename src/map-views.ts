@@ -206,7 +206,14 @@ function portrait(creature: Creature): string {
     : '<span class="mc-portrait-glyph">' + esc(glyph) + '</span>';
   return '<div class="mc-portrait">' + inner + '<i class="mc-portrait-gem">' + esc(glyph) + '</i></div>';
 }
-function resourceRow(language: Language, resource: Resource, state: ResourceState): string {
+function resourceRow(
+  language: Language,
+  resource: Resource,
+  state: ResourceState,
+  resources: Resource[],
+  states: Record<string, ResourceState>,
+  attributes: Array<{id:string;label:string;value:string}>
+): string {
   const id = esc(resource.id);
   if (resource.kind === "bar") {
     return '<div class="mc-res"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1" aria-label="−1">−</button>' + bar(resource.name, state.current, state.maximum, true) + '<button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1" aria-label="+1">+</button></div>';
@@ -214,28 +221,55 @@ function resourceRow(language: Language, resource: Resource, state: ResourceStat
   if (resource.kind === "clock") {
     return '<div class="mc-res"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1" aria-label="−1">−</button>' + clockMarkup(resource.name, state.current, state.maximum, true) + '<button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1" aria-label="+1">+</button></div>';
   }
+  if (resource.kind === "charges" || resource.kind === "countdown" || resource.kind === "dicePool") {
+    return '<div class="mc-res is-number"><span class="mc-res-name">' + esc(resource.name) + (resource.kind === "dicePool" ? ' · d' + (resource.diceSides || 6) : "") + '</span><div class="mc-res-control"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1">−</button><strong>' + state.current + ' / ' + state.maximum + '</strong><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1">+</button>' + (resource.kind === "dicePool" ? '<button type="button" class="mc-use" data-act="roll-pool" data-res="' + id + '">🎲</button>' : "") + '</div></div>';
+  }
   if (resource.kind === "number") {
     return '<div class="mc-res is-number"><span class="mc-res-name">' + esc(resource.name) + '</span><div class="mc-res-control"><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="-1">−</button><strong>' + esc(state.value || "0") + '</strong><button type="button" class="mc-step" data-act="step" data-res="' + id + '" data-step="1">+</button></div></div>';
   }
   if (resource.kind === "toggle") {
     return '<div class="mc-res is-toggle"><span class="mc-res-name">' + esc(resource.name) + '</span><button type="button" class="mc-switch' + (state.enabled ? " is-on" : "") + '" data-act="toggle" data-res="' + id + '" role="switch" aria-checked="' + (state.enabled ? "true" : "false") + '"><i></i><span>' + tr(language, state.enabled ? "on" : "off") + '</span></button></div>';
   }
+  if (resource.kind === "state") {
+    return '<div class="mc-res is-state"><span class="mc-res-name">' + esc(resource.name) + '</span><select data-res-select="' + id + '">' + (resource.options || []).map((option) => '<option value="' + esc(option) + '" ' + (state.value === option ? "selected" : "") + '>' + esc(option) + '</option>').join("") + '</select></div>';
+  }
+  if (resource.kind === "calculated") {
+    const value = evaluateCalculatedValue(resource.formula || "", resources, states, attributes);
+    return '<div class="mc-res is-calculated"><span class="mc-res-name">' + esc(resource.name) + '</span><strong>' + (value === null ? "—" : String(value)) + '</strong></div>';
+  }
   if (resource.kind === "list") return '<div class="mc-res is-text"><span class="mc-res-name">' + esc(resource.name) + '</span><textarea rows="3" data-res-text="' + id + '" placeholder="' + tr(language, "noText") + '">' + esc(state.value) + '</textarea></div>';
   return '<div class="mc-res is-text"><span class="mc-res-name">' + esc(resource.name) + '</span><input type="text" data-res-text="' + id + '" value="' + esc(state.value) + '" placeholder="' + tr(language, "noText") + '"/></div>';
 }
 
-function abilityRow(language: Language, ability: Ability, creature: Creature, linked: LinkedToken, resources: Resource[]): string {
-  const mode = ability.mode === "resource" ? "resource" : "info";
+function abilityRow(language: Language, ability: Ability, linked: LinkedToken, resources: Resource[]): string {
   const uses = linked.abilityUses[ability.id] || 0;
-  let badge = tr(language, "passive");
-  let action = "";
-  if (mode === "resource") {
+  const trigger = ability.trigger || "manual";
+  let badge = trigger === "roundStart" ? tr(language, "roundStart") : trigger === "roundEnd" ? tr(language, "roundEnd") : tr(language, "passive");
+  if (ability.resourceId) {
     const resource = resources.find((item) => item.id === ability.resourceId);
-    badge = tr(language, "spend") + (resource ? " · " + number(ability.cost) + " " + esc(resource.name) : "");
-    action = '<button type="button" class="mc-use" data-act="use" data-ability="' + esc(ability.id) + '">' + tr(language, "use") + (uses ? ' · ' + uses : "") + '</button>';
+    badge += resource ? " · " + number(ability.cost) + " " + esc(resource.name) : "";
   }
+  const action = ability.mode && ability.mode !== "info" && trigger === "manual"
+    ? '<button type="button" class="mc-use" data-act="use" data-ability="' + esc(ability.id) + '">' + tr(language, "use") + (uses ? ' · ' + uses : "") + '</button>'
+    : "";
   return '<details class="mc-ability"><summary><span class="mc-ability-name">' + esc(ability.name) + '</span><em>' + badge + '</em></summary>' +
-    (ability.description ? '<p>' + esc(ability.description) + '</p>' : "") + action + '</details>';
+    (ability.description ? '<p>' + esc(ability.description) + '</p>' : "") + action + '<output class="mc-action-output" data-action-output="' + esc(ability.id) + '"></output></details>';
+}
+
+function conditionBlock(language:Language, linked:LinkedToken):string {
+  const available = linked.creature.conditions || [];
+  const active = linked.activeConditions || [];
+  const chips = active.map((condition) =>
+    '<span class="condition-chip"><i>' + esc(condition.icon) + '</i>' + esc(condition.name) +
+    (condition.stacks > 1 ? ' ×' + condition.stacks : "") +
+    (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr(language, "roundsShort") : "") +
+    '<button type="button" data-act="remove-condition" data-condition="' + esc(condition.id) + '" aria-label="' + tr(language, "removeCondition") + '">×</button></span>'
+  ).join("");
+  const select = available.length
+    ? '<div class="mc-condition-add"><select id="mc-condition-choice">' + available.map((condition) => '<option value="' + esc(condition.id) + '">' + esc(condition.icon + " " + condition.name) + '</option>').join("") + '</select><button type="button" class="mc-use" data-act="apply-condition">' + tr(language, "applyCondition") + '</button></div>'
+    : "";
+  return '<section class="mc-rule-section"><h3>' + tr(language, "activeConditions") + '</h3>' +
+    (chips ? '<div class="condition-chip-list">' + chips + '</div>' : '<p class="mc-message">' + tr(language, "noActiveConditions") + '</p>') + select + '</section>';
 }
 
 function newInstanceId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
