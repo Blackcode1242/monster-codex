@@ -958,8 +958,10 @@ async function openInstancePage(itemId: string): Promise<void> {
           const output = document.querySelector<HTMLOutputElement>('[data-action-output="' + ability.id + '"]');
           if (!result.ok) { if (output) output.textContent = result.message; else alert(result.message); return; }
           void saveLinked(false, false).then(function () {
-            if (output) output.textContent = result.message;
-            else void openInstancePage(itemId);
+            void openInstancePage(itemId).then(function () {
+              const refreshedOutput = document.querySelector<HTMLOutputElement>('[data-action-output="' + ability.id + '"]');
+              if (refreshedOutput) refreshedOutput.textContent = result.message;
+            });
           }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
         });
       });
@@ -987,10 +989,10 @@ async function openInstancePage(itemId: string): Promise<void> {
             state.current = Math.max(0, state.current - 1);
             linked.resourceState[resource.id] = state;
             void saveLinked(false, false).then(function () {
-              const output = document.querySelector<HTMLOutputElement>('[data-resource-roll-output="' + resource.id + '"]');
-              if (output) output.textContent = formatDiceRoll(roll, "sum");
-              const count = button.closest(".instance-resource")?.querySelector(".resource-label span");
-              if (count) count.textContent = state.current + " / " + state.maximum + " · d" + (resource.diceSides || 6);
+              void openInstancePage(itemId).then(function () {
+                const output = document.querySelector<HTMLOutputElement>('[data-resource-roll-output="' + resource.id + '"]');
+                if (output) output.textContent = formatDiceRoll(roll, "sum");
+              });
             }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
           } catch (error) { alert(tr("rollError")); }
         });
