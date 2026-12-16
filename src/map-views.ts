@@ -265,7 +265,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     const resourceBlock = "";
     const abilityBlock = "";
 
-    app.innerHTML = '<main class="mc-card element-' + theme + '"' + (theme === "custom" ? ' style="' + sheetAppearanceVariables(creature.appearance, true) + '"' : "") + ' data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
+    app.innerHTML = '<main class="mc-card element-' + theme + (theme === "custom" ? ' sheet-customized' : '') + '"' + (theme === "custom" ? ' style="' + sheetAppearanceVariables(creature.appearance, true) + '" data-sheet-background="' + esc(creature.appearance?.background || "dark") + '"' : "") + ' data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
       '<header class="mc-head">' + portrait(creature) + '<div class="mc-title"><span class="mc-element-tag">' + (theme === "custom" ? esc(creature.appearance?.symbol || "✧") : symbolFor(theme)) + ' ' + tr(language, theme) + '</span><h1 class="mc-name">' + esc(creature.name) + '</h1>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") + '</div></header>' +
       '<div class="mc-ornament"><span></span><i>' + (creature.appearance?.symbol || symbolFor(theme)) + '</i><span></span></div>' + vitals +
       '<footer class="mc-foot"><button type="button" class="mc-sheet-button" data-act="sheet">' + tr(language, "fullSheet") + ' ↗</button></footer></div></main>';
