@@ -1,11 +1,12 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup as bar, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
+import { normalizeDamageDefense, resolveDamage, damageTypeOptions, type DamageDefenseProfile } from "./rules";
 
 type Language = "pt" | "es" | "en";
 type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
 type Ability = { id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number };
 type Phase = { id: string; name: string; description: string; resources?: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[] };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; damageDefense?: DamageDefenseProfile; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
@@ -22,7 +23,7 @@ const LEGACY_BOARD_POPOVER_ID = EXTENSION_ID + "/combat-board-popover";
 
 const copy: Record<Language, Record<string, string>> = {
   pt: {
-    close:"Fechar", damage:"Dano / cura", apply:"Aplicar", noHealth:"Nenhuma barra de vida definida nesta ficha.", damageReduction:"Redução de dano",
+    close:"Fechar", damage:"Dano / cura", apply:"Aplicar", noHealth:"Nenhuma barra de vida definida nesta ficha.", damageReduction:"Redução fixa", damageType:"Tipo de dano", resistances:"Resistências", vulnerabilities:"Vulnerabilidades", immunities:"Imunidades",
     linkTitle:"Vincular criatura a este token", chooseCreature:"Escolha uma ficha da biblioteca", linkToken:"Vincular ficha", noLibrary:"Sua biblioteca está vazia. Cadastre uma criatura antes de vincular.", linkSuccess:"Ficha vinculada ao token.",
     notFound:"Não foi possível encontrar esta criatura vinculada.", noScene:"Abra uma cena do Owlbear para usar os controles do mapa.",
     gmOnly:"Os controles de combate são exclusivos do Mestre.", failed:"Não foi possível salvar a alteração.",
@@ -32,7 +33,7 @@ const copy: Record<Language, Record<string, string>> = {
     hint:"− dano · + cura", vitality:"Vitalidade", noText:"escreva aqui…", temporaryHp:"Vida temporária", setTemporaryHp:"Definir"
   },
   es: {
-    close:"Cerrar", damage:"Daño / curación", apply:"Aplicar", noHealth:"No hay una barra de vida definida en esta ficha.",
+    close:"Cerrar", damage:"Daño / curación", apply:"Aplicar", noHealth:"No hay una barra de vida definida en esta ficha.", damageReduction:"Reducción fija", damageType:"Tipo de daño", resistances:"Resistencias", vulnerabilities:"Vulnerabilidades", immunities:"Inmunidades",
     linkTitle:"Vincular criatura a este token", chooseCreature:"Elige una ficha de la biblioteca", linkToken:"Vincular ficha", noLibrary:"Tu biblioteca está vacía. Registra una criatura antes de vincularla.", linkSuccess:"Ficha vinculada al token.",
     notFound:"No se pudo encontrar esta criatura vinculada.", noScene:"Abre una escena de Owlbear para usar los controles del mapa.",
     gmOnly:"Los controles de combate son exclusivos del Director.", failed:"No se pudo guardar el cambio.",
@@ -42,7 +43,7 @@ const copy: Record<Language, Record<string, string>> = {
     hint:"− daño · + curación", vitality:"Vitalidad", noText:"escribe aquí…", temporaryHp:"Vida temporal", setTemporaryHp:"Definir"
   },
   en: {
-    close:"Close", damage:"Damage / healing", apply:"Apply", noHealth:"No health bar has been configured for this sheet.",
+    close:"Close", damage:"Damage / healing", apply:"Apply", noHealth:"No health bar has been configured for this sheet.", damageReduction:"Flat reduction", damageType:"Damage type", resistances:"Resistances", vulnerabilities:"Vulnerabilities", immunities:"Immunities",
     linkTitle:"Link a creature to this token", chooseCreature:"Choose a sheet from your library", linkToken:"Link sheet", noLibrary:"Your library is empty. Create a creature before linking it.", linkSuccess:"Sheet linked to token.",
     notFound:"Could not find this linked creature.", noScene:"Open an Owlbear scene to use map controls.",
     gmOnly:"Combat controls are Game Master only.", failed:"Could not save the change.",
@@ -254,11 +255,13 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
       ? '<section class="mc-vitals' + (flash ? " is-" + flash : "") + '">' + bar(health.name, healthState.current, healthState.maximum) +
         '<div class="mc-temp-hp"><div class="mc-temp-hp-label"><span>' + tr(language, "temporaryHp") + '</span><strong>+' + temporaryHp + '</strong></div><div class="mc-temp-hp-controls"><input id="mc-temporary-hp" type="number" min="0" step="1" value="' + temporaryHp + '" aria-label="' + tr(language, "temporaryHp") + '"/><button type="button" data-act="set-temp">' + tr(language, "setTemporaryHp") + '</button></div></div>' +
         '<div class="mc-damage-reduction"><span>' + tr(language, "damageReduction") + '</span><strong>' + damageReduction + '</strong></div>' +
+        ((creature.damageDefense && (creature.damageDefense.resistances?.length || creature.damageDefense.vulnerabilities?.length || creature.damageDefense.immunities?.length))
+          ? '<div class="mc-defense-summary">' + (creature.damageDefense.resistances?.length ? '<span><b>' + tr(language, "resistances") + ':</b> ' + esc(creature.damageDefense.resistances.join(", ")) + '</span>' : '') + (creature.damageDefense.vulnerabilities?.length ? '<span><b>' + tr(language, "vulnerabilities") + ':</b> ' + esc(creature.damageDefense.vulnerabilities.join(", ")) + '</span>' : '') + (creature.damageDefense.immunities?.length ? '<span><b>' + tr(language, "immunities") + ':</b> ' + esc(creature.damageDefense.immunities.join(", ")) + '</span>' : '') + '</div>' : '') +
         '<div class="mc-adjust"><div class="mc-chips mc-chips-hurt">' +
         [-10, -5, -1].map((v) => '<button type="button" data-act="delta" data-delta="' + v + '">' + String(v).replace("-", "−") + '</button>').join("") +
         '</div><input id="mc-adjust" type="number" step="1" placeholder="±" aria-label="' + tr(language, "damage") + '"/><div class="mc-chips mc-chips-heal">' +
         [1, 5, 10].map((v) => '<button type="button" data-act="delta" data-delta="' + v + '">+' + v + '</button>').join("") +
-        '</div></div><p class="mc-hint"><span>' + tr(language, "hint") + '</span><button type="button" class="mc-apply" data-act="apply">' + tr(language, "apply") + ' ⏎</button></p></section>'
+        '</div></div><div class="mc-damage-type-control"><label><span>' + tr(language, "damageType") + '</span><select id="mc-damage-type">' + damageTypeOptions(language) + '</select></label></div><p class="mc-hint"><span>' + tr(language, "hint") + '</span><button type="button" class="mc-apply" data-act="apply">' + tr(language, "apply") + ' ⏎</button></p></section>'
       : '<p class="mc-message">' + tr(language, "noHealth") + '</p>';
 
     const phaseBlock = "";
@@ -281,7 +284,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     try { await mutateLinked(itemId, change); flash = kind; await paint(); }
     catch (error) { console.error("Monster Codex: quick change failed.", error); alert(tr(language, "failed")); }
   }
-  function adjustHealth(delta: number, applyReduction = false): Promise<void> {
+  function adjustHealth(delta: number, applyReduction = false, damageType = ""): Promise<void> {
     if (!Number.isFinite(delta) || delta === 0) return Promise.resolve();
     return run((draft, creature) => {
       const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
@@ -289,10 +292,18 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
       const state = normalizeState(resource, draft.state[resource.id]);
       if (delta < 0) {
         const rawDamage = Math.abs(delta);
-        const effectiveDamage = applyReduction ? Math.max(0, rawDamage - number(draft.damageReduction)) : rawDamage;
-        const absorbed = Math.min(number(draft.temporaryHp), effectiveDamage);
-        draft.temporaryHp = Math.max(0, number(draft.temporaryHp) - absorbed);
-        state.current = Math.max(0, state.current - (effectiveDamage - absorbed));
+        if (applyReduction) {
+          const result = resolveDamage({
+            amount:rawDamage, damageType, defenses:normalizeDamageDefense(creature.damageDefense),
+            flatReduction:number(draft.damageReduction), temporaryHp:number(draft.temporaryHp), currentHp:state.current
+          });
+          draft.temporaryHp = result.remainingTemporaryHp;
+          state.current = result.remainingHp;
+        } else {
+          const absorbed = Math.min(number(draft.temporaryHp), rawDamage);
+          draft.temporaryHp = Math.max(0, number(draft.temporaryHp) - absorbed);
+          state.current = Math.max(0, state.current - (rawDamage - absorbed));
+        }
       } else {
         state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + delta));
       }
@@ -339,7 +350,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     }
     if (act === "sheet") { void openFullSheet(itemId); return; }
     if (act === "delta") { void adjustHealth(Number(target.dataset.delta)); return; }
-    if (act === "apply") { const input = app.querySelector<HTMLInputElement>("#mc-adjust"); void adjustHealth(Number(input?.value || 0), true); return; }
+    if (act === "apply") { const input = app.querySelector<HTMLInputElement>("#mc-adjust"); const damageType = app.querySelector<HTMLSelectElement>("#mc-damage-type")?.value || ""; void adjustHealth(Number(input?.value || 0), true, damageType); return; }
     if (act === "set-temp") {
       const input = app.querySelector<HTMLInputElement>("#mc-temporary-hp");
       const value = number(input?.value);
@@ -390,7 +401,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
   };
   app.onkeydown = (event) => {
     const input = event.target as HTMLInputElement;
-    if (input && input.id === "mc-adjust" && event.key === "Enter") { event.preventDefault(); void adjustHealth(Number(input.value), true); }
+    if (input && input.id === "mc-adjust" && event.key === "Enter") { event.preventDefault(); const damageType = app.querySelector<HTMLSelectElement>("#mc-damage-type")?.value || ""; void adjustHealth(Number(input.value), true, damageType); }
     if (input && input.id === "mc-temporary-hp" && event.key === "Enter") { event.preventDefault(); app.querySelector<HTMLElement>("[data-act='set-temp']")?.click(); }
   };
   app.onchange = (event) => {

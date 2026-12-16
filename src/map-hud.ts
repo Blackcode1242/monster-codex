@@ -7,10 +7,11 @@ export type HudSettings = { visibility: "gm-only" | "status"; followMovement: bo
 type HudMode = "full" | "status";
 type AttachmentBehavior = "VISIBLE" | "SCALE" | "ROTATION" | "POSITION" | "DELETE" | "LOCKED" | "COPY";
 
-type Element = "blood" | "death" | "knowledge" | "energy";
+type BuiltinElement = "blood" | "death" | "knowledge" | "energy";
+type Element = BuiltinElement | "custom";
 type Resource = { id: string; name: string; kind: string; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
 type Phase = { id: string; name: string; description?: string; resources?: Resource[] };
-type Creature = { id: string; name: string; resources: Resource[]; element?: string; sheetPreset?: string; phases?: Phase[] };
+type Creature = { id: string; name: string; resources: Resource[]; element?: string; sheetPreset?: string; appearance?: { accentColor?: string; font?: string; symbol?: string }; phases?: Phase[] };
 type ResourceState = { current: number; maximum: number; value?: string; enabled?: boolean };
 type SceneEncounter = { id: string; entries: Array<{ template: Creature; instances: Array<{ id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; phaseId?: string }> }> };
 type SceneData = { encounters?: SceneEncounter[] };
@@ -40,13 +41,13 @@ const ENCOUNTER_KEY = EXTENSION_ID + "/encounters";
 const HUD_KEY = EXTENSION_ID + "/map-hud";
 const LOCAL_HUD_KEY = EXTENSION_ID + "/local-map-hud";
 const SETTINGS_KEY = EXTENSION_ID + "/hud-settings";
-const HUD_VERSION = 6;
+const HUD_VERSION = 7;
 const DEFAULT_SETTINGS: HudSettings = { visibility: "gm-only", followMovement: true, followVisibility: true, deleteWithToken: true, style:"elemental", colors:{ healthy:"#55b982", wounded:"#d5a34b", critical:"#de665c", zero:"#9a8d9d" } };
 const HEALTH_NAME = /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i;
 const SLOTS: Slot[] = ["plate", "track", "fill", "sheen", "gemL", "gemR", "name", "pillBg", "pill"];
 
 /** Each element has its own plate, gem, fill colours (healthy → wounded → critical) and typeface. */
-const PALETTE: Record<Element, { plate: string; edge: string; track: string; fill: Record<Tone, string>; gem: string; gemShape: ShapeKind; text: string; pill: Record<Tone, string>; font: string; accent: string }> = {
+const PALETTE: Record<BuiltinElement, { plate: string; edge: string; track: string; fill: Record<Tone, string>; gem: string; gemShape: ShapeKind; text: string; pill: Record<Tone, string>; font: string; accent: string }> = {
   blood:     { plate:"#2b0b10", edge:"#e0646b", track:"#13070a", fill:{ healthy:"#d0343e", wounded:"#b02a34", critical:"#82141d", zero:"#3c2029" }, gem:"#f0777c", gemShape:"CIRCLE",    text:"#fff0ec", pill:{ healthy:"#ffd9d4", wounded:"#ffc6b0", critical:"#ff9892", zero:"#ffb5c1" }, font:"Lora",       accent:"#ff9c9c" },
   death:     { plate:"#1a1620", edge:"#b9a9cd", track:"#0d0b10", fill:{ healthy:"#a898bd", wounded:"#8a7a9f", critical:"#605272", zero:"#342c40" }, gem:"#d8cbe8", gemShape:"TRIANGLE",  text:"#f1ecf7", pill:{ healthy:"#e6dff0", wounded:"#e0cfae", critical:"#d9a1a1", zero:"#ccb7d9" }, font:"Lora",       accent:"#cdbfe0" },
   knowledge: { plate:"#2b2212", edge:"#e6c374", track:"#120e07", fill:{ healthy:"#e3b956", wounded:"#c79c40", critical:"#926f2a", zero:"#403315" }, gem:"#f6dc9c", gemShape:"RECTANGLE", text:"#fff4d6", pill:{ healthy:"#fbe7b0", wounded:"#f6d08e", critical:"#f2a98c", zero:"#e6c27e" }, font:"Lora",       accent:"#f6dc9c" },
@@ -124,7 +125,7 @@ function numeric(value: unknown, fallback = 0): number {
 }
 function elementOf(creature: Creature): Element {
   const value = creature.element;
-  if (value === "blood" || value === "death" || value === "knowledge" || value === "energy") return value;
+  if (value === "blood" || value === "death" || value === "knowledge" || value === "energy" || value === "custom") return value;
   if (creature.sheetPreset === "field") return "blood";
   if (creature.sheetPreset === "minimal") return "death";
   return "knowledge";
@@ -157,7 +158,30 @@ function resolveHud(token: SceneItemLike, sceneData: SceneData): HudValue | null
 
 function hudMeta(item: SceneItemLike): Record<string, unknown> { return asObject(item.metadata[HUD_KEY]); }
 function slotOf(item: SceneItemLike): string { return String(localMeta(item).slot || ""); }
-function toneColor(value: HudValue, settings: HudSettings): string { return settings.style === "custom" ? settings.colors[toneOf(value)] : PALETTE[value.element].fill[toneOf(value)]; }
+function validHex(value: unknown, fallback: string): string { return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback; }
+function mixHex(first: string, second: string, amount: number): string {
+  const a = first.slice(1), b = second.slice(1), t = Math.max(0, Math.min(1, amount));
+  const channels = [0, 2, 4].map((index) => Math.round(parseInt(a.slice(index, index + 2), 16) * (1 - t) + parseInt(b.slice(index, index + 2), 16) * t));
+  return "#" + channels.map((value) => value.toString(16).padStart(2, "0")).join("");
+}
+type HudPalette = { plate: string; edge: string; track: string; fill: Record<Tone, string>; gem: string; gemShape: ShapeKind; text: string; pill: Record<Tone, string>; font: string; accent: string };
+function paletteFor(value: HudValue): HudPalette {
+  if (value.element !== "custom") return PALETTE[value.element];
+  const accent = validHex(value.creature.appearance?.accentColor, "#dcb96b");
+  const dark = "#17120f", light = "#fbf3e4";
+  const font = value.creature.appearance?.font === "mono" ? "monospace"
+    : value.creature.appearance?.font === "sans" ? "Arial"
+    : value.creature.appearance?.font === "fantasy" ? "Papyrus"
+    : value.creature.appearance?.font === "serif" ? "Georgia" : "Cinzel";
+  return {
+    plate:mixHex(accent, dark, .76), edge:mixHex(accent, light, .2), track:mixHex(accent, dark, .9),
+    fill:{ healthy:mixHex(accent, light, .16), wounded:mixHex(accent, dark, .18), critical:mixHex(accent, dark, .42), zero:mixHex(accent, dark, .68) },
+    gem:accent, gemShape:"CIRCLE", text:light,
+    pill:{ healthy:mixHex(accent, light, .56), wounded:mixHex(accent, light, .34), critical:mixHex(accent, light, .18), zero:mixHex(accent, light, .08) },
+    font, accent
+  };
+}
+function toneColor(value: HudValue, settings: HudSettings): string { return settings.style === "custom" ? settings.colors[toneOf(value)] : paletteFor(value).fill[toneOf(value)]; }
 
 /** Owlbear anchors some items at their top-left corner and others at their centre. Probe once instead of guessing. */
 function anchorFor(kind: ShapeKind | "TEXT"): Promise<Anchor> {
@@ -256,7 +280,7 @@ function configureLocalItems(items: Loose[], token: SceneItemLike, settings: Hud
 }
 
 async function createHudItems(token: SceneItemLike, value: HudValue, g: Geometry, mode: HudMode, settings: HudSettings): Promise<void> {
-  const palette = PALETTE[value.element];
+  const palette = paletteFor(value);
   const percent = value.maximum > 0 ? Math.max(0, Math.min(1, value.current / value.maximum)) : 0;
   const tone = toneOf(value);
   const fillColor = toneColor(value, settings);
@@ -311,7 +335,8 @@ async function createHudItems(token: SceneItemLike, value: HudValue, g: Geometry
 
 function stateSignature(g: Geometry, value: HudValue, mode: HudMode, settings: HudSettings): string {
   const state = mode === "full" ? value.current + "|" + value.maximum : stateLabel(value, currentLanguage());
-  return layoutSignature(g, value.element, value.creature.name + "|" + value.phaseName) + "|" + mode + "|" + state + "|" + settings.style + "|" + JSON.stringify(settings.colors) + "|" +
+  const appearance = value.element === "custom" ? JSON.stringify(value.creature.appearance || {}) : "";
+  return layoutSignature(g, value.element, value.creature.name + "|" + value.phaseName) + "|" + mode + "|" + state + "|" + settings.style + "|" + JSON.stringify(settings.colors) + "|" + appearance + "|" +
     (settings.followMovement ? "1" : "0") + (settings.followVisibility ? "1" : "0") + (settings.deleteWithToken ? "1" : "0");
 }
 
