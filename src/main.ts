@@ -669,7 +669,7 @@ function attributesForPhase(c: Creature, phase?: Phase): Attribute[] { return c.
 function abilitiesForPhase(c: Creature, phase?: Phase): Ability[] { return c.abilities.concat(phase?.abilities || []); }
 function sheetPresentation(c: Creature): string {
   const appearance = c.appearance || { symbol:elementSymbol(c.element), accentColor:"#dcb96b", font:"cinzel", border:"ornate", background:"dark" };
-  const fonts: Record<string, string> = { cinzel:'"Cinzel", Georgia, serif', serif:'Georgia, "Palatino Linotype", serif', sans:'Inter, Arial, sans-serif', fantasy:'Papyrus, fantasy', mono:'ui-monospace, monospace' };
+  const fonts: Record<string, string> = { cinzel:'Cinzel, Georgia, serif', serif:'Georgia, Palatino Linotype, serif', sans:'Inter, Arial, sans-serif', fantasy:'Papyrus, fantasy', mono:'ui-monospace, monospace' };
   const color = /^#[0-9a-f]{6}$/i.test(appearance.accentColor) ? appearance.accentColor : "#dcb96b";
   return 'style="--sheet-accent:' + color + ';--sheet-font:' + (fonts[appearance.font] || fonts.cinzel) + '" data-sheet-border="' + esc(appearance.border) + '" data-sheet-background="' + esc(appearance.background) + '"';
 }
