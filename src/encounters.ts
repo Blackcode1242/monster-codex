@@ -966,8 +966,10 @@ export async function renderEncounterInstancePage(
           const output = document.querySelector<HTMLOutputElement>('[data-enc-action-output="' + ability.id + '"]');
           if (!result.ok) { if (output) output.textContent = result.message; else alert(result.message); return; }
           void saveEncounterState(false, false).then(function () {
-            if (output) output.textContent = result.message;
-            else void renderEncounterInstancePage(itemId, language, app);
+            void renderEncounterInstancePage(itemId, language, app).then(function () {
+              const refreshedOutput = document.querySelector<HTMLOutputElement>('[data-enc-action-output="' + ability.id + '"]');
+              if (refreshedOutput) refreshedOutput.textContent = result.message;
+            });
           }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
         });
       });
@@ -995,10 +997,10 @@ export async function renderEncounterInstancePage(
             state.current -= 1;
             instance!.resourceState[resource.id] = state;
             void saveEncounterState(false, false).then(function () {
-              const output = document.querySelector<HTMLOutputElement>('[data-enc-dice-output="' + resource.id + '"]');
-              if (output) output.textContent = formatDiceRoll(roll, "sum");
-              const count = button.closest(".instance-resource")?.querySelector(".resource-label span");
-              if (count) count.textContent = state.current + " / " + state.maximum + " · d" + (resource.diceSides || 6);
+              void renderEncounterInstancePage(itemId, language, app).then(function () {
+                const output = document.querySelector<HTMLOutputElement>('[data-enc-dice-output="' + resource.id + '"]');
+                if (output) output.textContent = formatDiceRoll(roll, "sum");
+              });
             }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
           } catch { alert(tr(language, "stateError")); }
         });
