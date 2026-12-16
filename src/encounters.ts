@@ -388,7 +388,7 @@ export async function renderEncounterManager(
             return '<button type="button" class="instance-action encounter-ability-action" data-use-encounter-ability="' + escapeHtml(ability.id) + '" data-instance-id="' + escapeHtml(instance.id) + '">' + escapeHtml(ability.name) + '</button>';
           }).join("");
           const actionControls = isActive && manualAbilities ? '<div class="encounter-instance-rule-actions">' + manualAbilities + '</div>' : "";
-          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + conditionLine + actionControls + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
+          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + actionControls + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
         }).join("");
         const emptyEntry = entry.instances.length === 0
           ? '<div class="entry-regenerate"><span>0 / ' + entry.quantity + ' ' + tr(language, "count") + '</span><button type="button" class="instance-action" data-regenerate="' + escapeHtml(entry.id) + '">' + tr(language, "generate") + '</button></div>'
