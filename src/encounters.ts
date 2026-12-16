@@ -530,7 +530,7 @@ export async function renderEncounterManager(
     });
 
     document.querySelector<HTMLButtonElement>("#enc-next-round")?.addEventListener("click", function () {
-      if (!current || !isActive) return;
+      if (!current) return;
       void (async function () {
         try {
           const latest = await readSceneData();
@@ -553,7 +553,7 @@ export async function renderEncounterManager(
 
     document.querySelectorAll<HTMLButtonElement>("[data-use-encounter-ability]").forEach(function (button) {
       button.addEventListener("click", function () {
-        if (!current || !isActive) return;
+        if (!current) return;
         void (async function () {
           try {
             const latest = await readSceneData();
@@ -580,7 +580,7 @@ export async function renderEncounterManager(
 
     document.querySelectorAll<HTMLButtonElement>("[data-apply-enc-condition]").forEach(function (button) {
       button.addEventListener("click", function () {
-        if (!current || !isActive) return;
+        if (!current) return;
         void (async function () {
           try {
             const latest = await readSceneData();
@@ -605,7 +605,7 @@ export async function renderEncounterManager(
 
     document.querySelectorAll<HTMLButtonElement>("[data-remove-enc-condition]").forEach(function (button) {
       button.addEventListener("click", function () {
-        if (!current || !isActive) return;
+        if (!current) return;
         void (async function () {
           try {
             const latest = await readSceneData();
