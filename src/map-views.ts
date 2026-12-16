@@ -2,6 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup as bar, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, type DamageDefenseProfile } from "./rules";
 import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, evaluateCalculatedValue, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
+import { rollDice, formatDiceRoll } from "./dice";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state";
@@ -349,15 +350,14 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     flash = "";
   }
 
-  async function run(change: (draft: Draft, creature: Creature) => void, kind = ""): Promise<void> {
+  async function run(change: (draft: Draft, creature: Creature, round:number) => void, kind = ""): Promise<void> {
     try { await mutateLinked(itemId, change); flash = kind; await paint(); }
     catch (error) { console.error("Monster Codex: quick change failed.", error); alert(tr(language, "failed")); }
   }
   function adjustHealth(delta: number, applyReduction = false, damageType = ""): Promise<void> {
     if (!Number.isFinite(delta) || delta === 0) return Promise.resolve();
     return run((draft, creature) => {
-      const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
-      const resource = healthResource(creature, phase); if (!resource) return;
+      const resource = healthResource(creature); if (!resource) return;
       const state = normalizeState(resource, draft.state[resource.id]);
       if (delta < 0) {
         const rawDamage = Math.abs(delta);
@@ -401,7 +401,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
             instanceId:newInstanceId(),
             template:JSON.parse(JSON.stringify(creature)) as Creature,
             resourceState:initialResourceState(creature),
-            phaseId:creature.phases?.[0]?.id,
+            abilityUses:{}, activeConditions:[],
             temporaryHp:0,
             damageReduction:number(creature.damageReduction?.enabled ? creature.damageReduction.value : 0)
           };
@@ -426,12 +426,10 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
       void run((draft) => { draft.temporaryHp = value; });
       return;
     }
-    if (act === "phase") { const phaseId = target.dataset.phase || ""; void run((draft) => { draft.phaseId = phaseId; }); return; }
     if (act === "toggle") {
       const resourceId = target.dataset.res || "";
       void run((draft, creature) => {
-        const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
-        const resource = creature.resources.concat(phase?.resources || []).find((item) => item.id === resourceId); if (!resource) return;
+        const resource = creature.resources.find((item) => item.id === resourceId); if (!resource) return;
         const state = normalizeState(resource, draft.state[resourceId]); state.enabled = !state.enabled; draft.state[resourceId] = state;
       });
       return;
@@ -439,10 +437,9 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     if (act === "step") {
       const resourceId = target.dataset.res || ""; const step = Number(target.dataset.step) || 0;
       void run((draft, creature) => {
-        const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
-        const resource = creature.resources.concat(phase?.resources || []).find((item) => item.id === resourceId); if (!resource) return;
+        const resource = creature.resources.find((item) => item.id === resourceId); if (!resource) return;
         const state = normalizeState(resource, draft.state[resourceId]);
-        if (resource.kind === "bar" || resource.kind === "clock") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + step));
+        if (["bar","clock","charges","countdown","dicePool"].includes(resource.kind)) state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + step));
         else state.value = String(Math.max(0, number(state.value) + step));
         draft.state[resourceId] = state;
       });
@@ -450,21 +447,21 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     }
     if (act === "use") {
       const abilityId = target.dataset.ability || "";
-      void run((draft, creature) => {
-        const phase = (creature.phases || []).find((item) => item.id === draft.phaseId) || (creature.phases || [])[0];
-        const resources = creature.resources.concat(phase?.resources || []);
-        const ability = (creature.abilities || []).concat(phase?.abilities || []).find((item) => item.id === abilityId); if (!ability) return;
-        if (ability.mode === "resource") {
-          const resource = resources.find((item) => item.id === ability.resourceId);
-          if (resource) {
-            const state = normalizeState(resource, draft.state[resource.id]);
-            const cost = number(ability.cost);
-            if (resource.kind === "bar" || resource.kind === "clock") { if (state.current < cost) { alert(tr(language, "insufficient")); return; } state.current -= cost; }
-            else { const have = number(state.value); if (have < cost) { alert(tr(language, "insufficient")); return; } state.value = String(have - cost); }
-            draft.state[resource.id] = state;
-          }
-        }
-        draft.abilityUses[abilityId] = (draft.abilityUses[abilityId] || 0) + 1;
+      let feedback = "";
+      void run((draft, creature, round) => {
+        const ability = (creature.abilities || []).find((item) => item.id === abilityId); if (!ability) return;
+        const runtime = { resourceState:draft.state, abilityUses:draft.abilityUses, activeConditions:draft.activeConditions, temporaryHp:draft.temporaryHp, damageReduction:draft.damageReduction };
+        const result = executeAbility(ability, creature, runtime, round);
+        feedback = result.message;
+        draft.state = runtime.resourceState;
+        draft.abilityUses = runtime.abilityUses;
+        draft.activeConditions = runtime.activeConditions;
+        draft.temporaryHp = number(runtime.temporaryHp);
+        draft.damageReduction = number(runtime.damageReduction);
+        if (result.roll) feedback += " · " + formatDiceRoll(result.roll, ability.rollOutput || "sum");
+      }, "action").then(() => {
+        const output = app.querySelector<HTMLOutputElement>('[data-action-output="' + abilityId + '"]');
+        if (output) output.textContent = feedback;
       });
     }
   };
