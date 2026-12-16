@@ -695,7 +695,7 @@ function damageDefenseMarkup(profile: DamageDefenseProfile, compact = false): st
 function abilityButton(ability: Ability, prefix = "instance"): string {
   if (ability.mode !== "resource" && ability.mode !== "roll" && ability.mode !== "effect") return "";
   return '<button type="button" class="ability-action-button" data-' + prefix + '-ability="' + esc(ability.id) + '">' + tr("useAbility") + '</button>' +
-    '<output class="ability-roll-result" data-action-output="' + esc(ability.id) + '" aria-live="polite">Aguardando rolagem.</output>';
+    '<output class="ability-roll-result" data-action-output="' + esc(ability.id) + '" aria-live="polite">' + tr("rollWaiting") + '</output>';
 }
 
 function duplicateCreature(source: Creature): void {
