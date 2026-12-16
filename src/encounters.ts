@@ -145,23 +145,34 @@ function clone<T>(value: T): T {
 function asObject(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
 }
+function normalizeCreatureSnapshot(value: unknown): CreatureRecord | null {
+  const row = asObject(value);
+  if (typeof row.id !== "string" || typeof row.name !== "string") return null;
+  const phases = Array.isArray(row.phases) ? row.phases.map(asObject) : [];
+  const unique = <T extends { id: string }>(items: T[]): T[] => Array.from(new Map(items.map((item) => [item.id, item])).values());
+  const attributes = unique((Array.isArray(row.attributes) ? row.attributes : []).concat(phases.flatMap((phase) => Array.isArray(phase.attributes) ? phase.attributes : [])) as Array<{ id:string; label:string; value:string }>);
+  const resources = unique((Array.isArray(row.resources) ? row.resources : []).concat(phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : [])) as CreatureRecord["resources"]);
+  const abilities = unique((Array.isArray(row.abilities) ? row.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as CreatureRecord["abilities"]);
+  return Object.assign({}, row, {
+    attributes, resources, abilities,
+    conditions:Array.isArray(row.conditions) ? row.conditions : [],
+    damageDefense:normalizeDamageDefense(row.damageDefense)
+  }) as unknown as CreatureRecord;
+}
 function initialResources(creature: CreatureRecord): Record<string, ResourceState> {
   const state: Record<string, ResourceState> = {};
-  const resources = creature.resources.concat((creature.phases || []).flatMap(function (phase) { return phase.resources || []; }));
-  resources.forEach(function (resource) {
-    state[resource.id] = {
-      current: resource.current,
-      maximum: resource.maximum,
-      value: resource.value,
-      enabled: resource.enabled
-    };
+  (creature.resources || []).forEach(function (resource) {
+    state[resource.id] = { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
   });
   return state;
 }
 function freshInstances(entry: EncounterEntry, quantity: number): EncounterInstance[] {
   const result: EncounterInstance[] = [];
   for (let i = 0; i < quantity; i += 1) {
-    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id, temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0) || 0) });
+    result.push({
+      id:id(), resourceState:initialResources(entry.template), abilityUses:{}, activeConditions:[],
+      temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0) || 0)
+    });
   }
   return result;
 }
@@ -175,40 +186,41 @@ function normalizeSceneData(raw: unknown): SceneData {
     const entries: EncounterEntry[] = [];
     entriesRaw.forEach(function (candidate) {
       const data = asObject(candidate);
-      const template = data.template as CreatureRecord | undefined;
-      if (!template || typeof template !== "object" || !Array.isArray(template.resources)) return;
+      const template = normalizeCreatureSnapshot(data.template);
+      if (!template) return;
       const instancesRaw = Array.isArray(data.instances) ? data.instances : [];
       entries.push({
-        id: typeof data.id === "string" ? data.id : id(),
-        templateId: typeof data.templateId === "string" ? data.templateId : template.id,
-        template: clone(template),
-        quantity: typeof data.quantity === "number" ? Math.max(0, data.quantity) : instancesRaw.length,
-        instances: instancesRaw.map(function (instanceValue) {
+        id:typeof data.id === "string" ? data.id : id(),
+        templateId:typeof data.templateId === "string" ? data.templateId : template.id,
+        template:clone(template),
+        quantity:typeof data.quantity === "number" ? Math.max(0, data.quantity) : instancesRaw.length,
+        instances:instancesRaw.map(function (instanceValue) {
           const instance = asObject(instanceValue);
           return {
-            id: typeof instance.id === "string" ? instance.id : id(),
-            tokenId: typeof instance.tokenId === "string" ? instance.tokenId : undefined,
-            resourceState: asObject(instance.resourceState) as Record<string, ResourceState>,
-            abilityUses: asObject(instance.abilityUses) as Record<string, number>,
-            temporaryHp: typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
-            damageReduction: typeof instance.damageReduction === "number" ? Math.max(0, instance.damageReduction) : Math.max(0, Number(template.damageReduction?.enabled ? template.damageReduction.value : 0) || 0),
-            phaseId: typeof instance.phaseId === "string" ? instance.phaseId : undefined
+            id:typeof instance.id === "string" ? instance.id : id(),
+            tokenId:typeof instance.tokenId === "string" ? instance.tokenId : undefined,
+            resourceState:asObject(instance.resourceState) as Record<string, ResourceState>,
+            abilityUses:asObject(instance.abilityUses) as Record<string, number>,
+            activeConditions:normalizeActiveConditions(instance.activeConditions),
+            temporaryHp:typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
+            damageReduction:typeof instance.damageReduction === "number" ? Math.max(0, instance.damageReduction) : Math.max(0, Number(template.damageReduction?.enabled ? template.damageReduction.value : 0) || 0)
           };
         })
       });
     });
     if (typeof entry.id === "string" && typeof entry.name === "string") {
       encounters.push({
-        id: entry.id,
-        name: entry.name,
-        status: entry.status === "active" || entry.status === "paused" ? entry.status : "prepared",
-        createdAt: typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
+        id:entry.id,
+        name:entry.name,
+        status:entry.status === "active" || entry.status === "paused" ? entry.status : "prepared",
+        createdAt:typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
+        round:Math.max(1, Math.floor(Number(entry.round) || 1)),
         entries
       });
     }
   });
   const active = typeof object.activeEncounterId === "string" ? object.activeEncounterId : null;
-  return { schemaVersion: 1, activeEncounterId: active, encounters };
+  return { schemaVersion:1, activeEncounterId:active, encounters };
 }
 async function readSceneData(): Promise<SceneData> {
   const metadata = await OBR.scene.getMetadata();
