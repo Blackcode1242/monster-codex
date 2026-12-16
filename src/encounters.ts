@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup, clockMarkup } from "./ui";
+import { rollDice, formatDiceRoll } from "./dice";
 
 export type CreatureRecord = {
   id: string;
@@ -12,14 +13,16 @@ export type CreatureRecord = {
   sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
   resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean }>;
-  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "manual" | "resource"; resourceId?: string; cost?: number }>;
-  phases?: Array<{ id: string; name: string; description: string; attributes?: Array<{ id:string; label:string; value:string }>; resources?: Array<{ id:string; name:string; kind:"bar"|"number"|"text"|"toggle"|"list"|"clock"; current:number; maximum:number; value:string; enabled:boolean; isHealth?:boolean }>; abilities?: Array<{ id:string; name:string; description:string; mode?:"info"|"manual"|"resource"; resourceId?:string; cost?:number }> }>;
+  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number }>;
+  phases?: Array<{ id: string; name: string; description: string; attributes?: Array<{ id:string; label:string; value:string }>; resources?: Array<{ id:string; name:string; kind:"bar"|"number"|"text"|"toggle"|"list"|"clock"; current:number; maximum:number; value:string; enabled:boolean; isHealth?:boolean }>; abilities?: Array<{ id:string; name:string; description:string; mode?:"info"|"resource"|"roll"|"effect"; resourceId?:string; cost?:number; rollFormula?:string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number }> }>;
+  appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string };
+  damageReduction?: { enabled?: boolean; value?: number };
   createdAt: number;
 };
 
 type Language = "pt" | "es" | "en";
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number };
+type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; templateId: string; template: CreatureRecord; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; createdAt: number; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
@@ -52,6 +55,7 @@ const words: Record<Language, Record<string, string>> = {
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
     resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", activatePhase:"Ativar fase", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", current:"Atual", maximum:"Máximo",
+    defense:"Defesa", damageReduction:"Redução de dano", temporaryHp:"Vida temporária", useAbility:"Executar", unlink:"Desvincular ficha", unlinkConfirm:"Desvincular a ficha deste token?",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
     missingInstance:"Esta instância não existe mais neste encontro. Reabra o gerenciamento para atualizar os dados.",
@@ -154,7 +158,7 @@ function initialResources(creature: CreatureRecord): Record<string, ResourceStat
 function freshInstances(entry: EncounterEntry, quantity: number): EncounterInstance[] {
   const result: EncounterInstance[] = [];
   for (let i = 0; i < quantity; i += 1) {
-    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id });
+    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id, temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.value) || 0) });
   }
   return result;
 }
@@ -309,8 +313,10 @@ export async function renderEncounterManager(
           const current = Number.isFinite(currentValue) ? Math.max(0, currentValue) : Math.max(0, health.current);
           const maximum = Number.isFinite(maximumValue) ? Math.max(0, maximumValue) : Math.max(0, health.maximum);
           const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
-          const absorbed = Math.min(temporary, damage);
-          const remaining = damage - absorbed;
+          const reduction = Math.max(0, Number(instance.damageReduction ?? entry.template.damageReduction?.value) || 0);
+          const effectiveDamage = Math.max(0, damage - reduction);
+          const absorbed = Math.min(temporary, effectiveDamage);
+          const remaining = effectiveDamage - absorbed;
           instance.temporaryHp = temporary - absorbed;
           states[health.id] = {
             current:Math.max(0, current - remaining),
@@ -723,11 +729,20 @@ export async function renderEncounterInstancePage(
       ? '<div class="attribute-grid">' + attributesData.map(function (attribute) { return '<div class="attribute-item"><span>' + escapeHtml(attribute.label) + '</span><strong>' + escapeHtml(attribute.value) + '</strong></div>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAttributes") + '</p>';
     const abilities = abilitiesData.length
-      ? '<div class="sheet-ability-list">' + abilitiesData.map(function (ability) { return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p></article>'; }).join("") + '</div>'
+      ? '<div class="sheet-ability-list">' + abilitiesData.map(function (ability) {
+          const action = ability.mode === "resource" || ability.mode === "roll" || ability.mode === "effect"
+            ? '<button type="button" class="ability-action-button" data-enc-ability="' + escapeHtml(ability.id) + '">' + tr(language, "useAbility") + '</button>' + (ability.mode === "roll" ? '<output class="ability-roll-result" data-enc-roll-output="' + escapeHtml(ability.id) + '"></output>' : "")
+            : "";
+          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + '</article>';
+        }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
     const element = elementTheme(creature.element, creature.sheetPreset);
-    app.innerHTML = '<main class="instance-shell element-' + element + '" data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section><section class="sheet-section"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    const damageReduction = Math.max(0, Number(instance.damageReduction ?? creature.damageReduction?.value) || 0);
+    const temporaryHp = Math.max(0, Number(instance.temporaryHp) || 0);
+    const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div></section>';
+    const appearanceStyle = 'style="--sheet-accent:' + (/^#[0-9a-f]{6}$/i.test(creature.appearance?.accentColor || "") ? creature.appearance!.accentColor : "#dcb96b") + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
+    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || "") + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
@@ -759,6 +774,8 @@ export async function renderEncounterInstancePage(
           else if (field === "enabled") value.enabled = (input as HTMLInputElement).checked;
         });
         targetInstance.resourceState = next;
+        targetInstance.temporaryHp = Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.value) || 0);
+        targetInstance.damageReduction = Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.value) || 0);
         const phaseId = inputActivation ? (document.querySelector<HTMLSelectElement>("#enc-phase")?.value || targetInstance.phaseId) : targetInstance.phaseId;
         targetInstance.phaseId = phaseId;
         await writeSceneData(latest);
