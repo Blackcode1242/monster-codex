@@ -151,7 +151,7 @@ let selectedCategory = "Todas";
 let draftAttributes: Attribute[] = [];
 let draftResources: Resource[] = [];
 let draftAbilities: Ability[] = [];
-let draftPhases: Phase[] = [];
+let draftConditions: ConditionDefinition[] = [];
 let draftImageUrl = "";
 let draftAppearance: SheetAppearance = { symbol:"", accentColor:"#dcb96b", font:"cinzel", border:"ornate", background:"dark" };
 
@@ -231,42 +231,41 @@ function normalizeResource(value: unknown): Resource {
     maximum:num(row.maximum),
     value:typeof row.value === "string" ? row.value : (resourceKind === "number" ? String(current) : ""),
     enabled:typeof row.enabled === "boolean" ? row.enabled : false,
-    isHealth:typeof row.isHealth === "boolean" ? row.isHealth : false
+    isHealth:typeof row.isHealth === "boolean" ? row.isHealth : false,
+    formula:text(row.formula), options:Array.isArray(row.options) ? row.options.filter((item): item is string => typeof item === "string") : typeof row.options === "string" ? row.options.split(",").map((item) => item.trim()).filter(Boolean) : [],
+    roundDecrement:Math.max(1, num(row.roundDecrement) || 1), diceSides:Math.max(2, num(row.diceSides) || 6)
   };
 }
 function normalizeAbility(value: unknown): Ability {
   const row = (value || {}) as Record<string, unknown>;
   const mode: AbilityMode = row.mode === "resource" || row.mode === "roll" || row.mode === "effect" ? row.mode : "info";
-  const effectTarget = row.effectTarget === "temporaryHp" || row.effectTarget === "damageReduction" ? row.effectTarget : "resource";
+  const effectTarget = row.effectTarget === "temporaryHp" || row.effectTarget === "damageReduction" || row.effectTarget === "condition" ? row.effectTarget : "resource";
   const effectOperation = row.effectOperation === "set" || row.effectOperation === "toggle" ? row.effectOperation : "add";
   return {
     id:text(row.id) || createId(), name:text(row.name), description:text(row.description), mode,
     resourceId:text(row.resourceId), cost:num(row.cost),
     rollFormula:text(row.rollFormula) || "1d20", rollOutput:row.rollOutput === "individual" ? "individual" : "sum", rollBonus:num(row.rollBonus),
-    effectTarget, effectResourceId:text(row.effectResourceId), effectOperation, effectValue:num(row.effectValue)
-  };
-}
-function normalizePhase(value: unknown): Phase {
-  const row = (value || {}) as Record<string, unknown>;
-  return {
-    id:text(row.id) || createId(), name:text(row.name), description:text(row.description),
-    attributes:Array.isArray(row.attributes) ? row.attributes.map(normalizeAttribute).filter(function (item) { return Boolean(item.label || item.value); }) : [],
-    resources:Array.isArray(row.resources) ? row.resources.map(normalizeResource).filter(function (item) { return Boolean(item.name); }) : [],
-    abilities:Array.isArray(row.abilities) ? row.abilities.map(normalizeAbility).filter(function (item) { return Boolean(item.name); }) : []
+    effectTarget, effectResourceId:text(row.effectResourceId), effectOperation, effectValue:num(row.effectValue),
+    conditionId:text(row.conditionId), effectDurationRounds:Math.max(0, num(row.effectDurationRounds)),
+    trigger:row.trigger === "roundStart" || row.trigger === "roundEnd" ? row.trigger : "manual",
+    target:row.target === "all" || row.target === "selected" ? row.target : "self"
   };
 }
 function normalizeCreature(value: unknown): Creature | null {
   if (typeof value !== "object" || value === null) return null;
   const row = value as Record<string, unknown>;
-  const attributes: Attribute[] = Array.isArray(row.attributes) ? row.attributes.map(normalizeAttribute).filter(function (item) { return Boolean(item.label || item.value); }) : [];
-  const resources: Resource[] = Array.isArray(row.resources) ? row.resources.map(normalizeResource).filter(function (item) { return Boolean(item.name); }) : [];
+  const legacyPhases = Array.isArray(row.phases) ? row.phases.filter((item) => typeof item === "object" && item !== null) as Array<Record<string, unknown>> : [];
+  const uniqueById = <T extends { id: string }>(items: T[]): T[] => Array.from(new Map(items.map((item) => [item.id, item])).values());
+  const attributes: Attribute[] = uniqueById((Array.isArray(row.attributes) ? row.attributes : []).concat(legacyPhases.flatMap((phase) => Array.isArray(phase.attributes) ? phase.attributes : [])).map(normalizeAttribute).filter(function (item) { return Boolean(item.label || item.value); }));
+  const resources: Resource[] = uniqueById((Array.isArray(row.resources) ? row.resources : []).concat(legacyPhases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : [])).map(normalizeResource).filter(function (item) { return Boolean(item.name); }));
   if (!resources.some(function (resource) { return resource.isHealth; })) {
     const health = resources.find(function (resource) {
       return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim());
     }) || resources.find(function (resource) { return resource.kind === "bar"; });
     if (health) health.isHealth = true;
   }
-  const abilities: Ability[] = Array.isArray(row.abilities) ? row.abilities.map(normalizeAbility).filter(function (item) { return Boolean(item.name); }) : [];
+  const abilities: Ability[] = uniqueById((Array.isArray(row.abilities) ? row.abilities : []).concat(legacyPhases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])).map(normalizeAbility).filter(function (item) { return Boolean(item.name); }));
+  const conditions: ConditionDefinition[] = Array.isArray(row.conditions) ? row.conditions.map(normalizeCondition).filter(function (item) { return Boolean(item.name); }) : [];
   const element = elementTheme(row.element, row.sheetPreset);
   const rawAppearance = (typeof row.appearance === "object" && row.appearance !== null ? row.appearance : {}) as Record<string, unknown>;
   const accent = text(rawAppearance.accentColor);
@@ -278,8 +277,7 @@ function normalizeCreature(value: unknown): Creature | null {
   const damageDefense = normalizeDamageDefense(row.damageDefense);
   return {
     id:text(row.id) || createId(), name:text(row.name), system:text(row.system), category:text(row.category),
-    description:text(row.description), imageUrl:text(row.imageUrl), element, attributes, resources, abilities,
-    phases:Array.isArray(row.phases) ? row.phases.map(normalizePhase).filter(function (item) { return Boolean(item.name); }) : [],
+    description:text(row.description), imageUrl:text(row.imageUrl), element, attributes, resources, abilities, conditions,
     appearance, damageReduction:{ enabled:Boolean(rawReduction.enabled), value:num(rawReduction.value) }, damageDefense,
     createdAt:typeof row.createdAt === "number" ? row.createdAt : Date.now()
   };
@@ -492,8 +490,8 @@ function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" 
   document.querySelector<HTMLElement>("#dialog-title")!.textContent = mode === "duplicate" ? tr("editorDuplicate") : mode === "template" ? tr("editorTemplate") : creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
-  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"1d20", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0 }, v); }) : [];
-  draftPhases = creature ? (creature.phases || []).map(function (v) { return { id:v.id, name:v.name, description:v.description, attributes:(v.attributes || []).map(function (a) { return Object.assign({}, a); }), resources:(v.resources || []).map(function (r) { return Object.assign({}, r); }), abilities:(v.abilities || []).map(function (a) { return Object.assign({}, a); }) }; }) : [];
+  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"1d20", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const }, v); }) : [];
+  draftConditions = creature ? creature.conditions.map(function (v) { return Object.assign({}, v); }) : [];
   renderCollections();
   renderPortraitPreview();
   document.querySelectorAll("[data-editor-tab]").forEach(function (item) { item.classList.toggle("is-active", (item as HTMLElement).dataset.editorTab === "identity"); });
