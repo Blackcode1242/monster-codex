@@ -2,7 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { rollDice, formatDiceRoll } from "./dice";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, damageTypeLabel, type DamageDefenseProfile } from "./rules";
-import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, advanceRoundState, evaluateCalculatedValue, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
+import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, advanceRoundState, evaluateCalculatedValue, conditionIncomingDamageModifier, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
 
 export type CreatureRecord = {
   id: string;
@@ -326,7 +326,7 @@ export async function renderEncounterManager(
           const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
           const reduction = Math.max(0, Number(instance.damageReduction ?? (entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0)) || 0);
           const result = resolveDamage({
-            amount:damage, damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
+            amount:Math.max(0, damage - conditionIncomingDamageModifier({ activeConditions:instance.activeConditions || [] })), damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
             flatReduction:reduction, temporaryHp:temporary, currentHp:current
           });
           instance.temporaryHp = result.remainingTemporaryHp;
@@ -543,7 +543,8 @@ export async function renderEncounterManager(
           const details = [
             result.expired.length ? tr(language, "expiredConditions") + ": " + result.expired.join(", ") : "",
             result.ticked.length ? tr(language, "countdownsTicked") + ": " + result.ticked.join(", ") : "",
-            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : ""
+            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : "",
+            result.periodic.length ? tr(language, "conditionEffects") + ": " + result.periodic.join(", ") : ""
           ].filter(Boolean);
           if (details.length) notice += " · " + details.join(" · ");
           paint();
