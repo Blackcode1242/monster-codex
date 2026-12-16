@@ -2,7 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { rollDice, formatDiceRoll } from "./dice";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, damageTypeLabel, type DamageDefenseProfile } from "./rules";
-import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, advanceRoundState, evaluateCalculatedValue, conditionIncomingDamageModifier, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
+import { executeAbility, advanceRoundState, evaluateCalculatedValue } from "./rules-engine";
 
 export type CreatureRecord = {
   id: string;
@@ -15,8 +15,7 @@ export type CreatureRecord = {
   sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
   resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean; formula?:string; options?:string[]; roundDecrement?:number; diceSides?:number }>;
-  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all"; actionType?:"action"|"bonus"|"reaction"|"free" }>;
-  conditions: ConditionDefinition[];
+  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all"; actionType?:"action"|"bonus"|"reaction"|"free" }>;
   appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string };
   damageReduction?: { enabled?: boolean; value?: number };
   damageDefense?: DamageDefenseProfile;
@@ -25,7 +24,7 @@ export type CreatureRecord = {
 
 type Language = "pt" | "es" | "en";
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses: Record<string, number>; activeConditions: ActiveCondition[]; temporaryHp?: number; damageReduction?: number };
+type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses: Record<string, number>; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; templateId: string; template: CreatureRecord; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; createdAt: number; round: number; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
@@ -57,7 +56,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"O gerenciamento de encontros está disponível apenas para o Mestre.",
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
-    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", conditions:"Condições", activeConditions:"Condições ativas", noneConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover", durationRounds:"Duração (rodadas)", stacking:"Acúmulo", round:"Rodada", nextRound:"Avançar rodada", advancedRound:"Rodada {round} iniciada", expiredConditions:"Condições expiradas", countdownsTicked:"Contadores avançaram", autoActions:"Ações automáticas", conditionEffects:"Efeitos de condições", roundsShort:"rod.", noStateOptions:"Sem opções de estado", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.", effectCondition:"Aplicar condição", roundStart:"Início da rodada", roundEnd:"Fim da rodada", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", current:"Atual", maximum:"Máximo",
+    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", conditions:"Condições", activeConditions:"Condições ativas", noneConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover", durationRounds:"Duração (rodadas)", stacking:"Acúmulo", round:"Rodada", nextRound:"Avançar rodada", advancedRound:"Rodada {round} iniciada", expiredConditions:"Condições expiradas", countdownsTicked:"Contadores avançaram", autoActions:"Ações automáticas", conditionEffects:"Efeitos de condições", roundsShort:"rod.", noStateOptions:"Sem opções de estado", rollOneDie:"Rolar e gastar 1 dado", rollWaiting:"Aguardando rolagem.", dicePoolEmpty:"Não há dados restantes.", effectCondition:"Aplicar condição", roundStart:"Início da rodada", roundEnd:"Fim da rodada", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", current:"Atual", maximum:"Máximo",
     defense:"Defesa", damageReduction:"Redução de dano", temporaryHp:"Vida temporária", useAbility:"Executar", unlink:"Desvincular ficha", unlinkConfirm:"Desvincular a ficha deste token?",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
@@ -89,7 +88,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"La gestión de encuentros está disponible solo para el Director.",
     sceneError:"Abre una escena de Owlbear para preparar y gestionar encuentros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCUENTRO", instanceHelp:"Estado exclusivo de esta criatura en este encuentro.",
-    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", conditions:"Condiciones", activeConditions:"Condiciones activas", noneConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar", durationRounds:"Duración (rondas)", stacking:"Acumulación", round:"Ronda", nextRound:"Avanzar ronda", advancedRound:"Ronda {round} iniciada", expiredConditions:"Condiciones expiradas", countdownsTicked:"Contadores avanzaron", autoActions:"Acciones automáticas", conditionEffects:"Efectos de condiciones", roundsShort:"rondas", noStateOptions:"Sin opciones de estado", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.", effectCondition:"Aplicar condición", roundStart:"Inicio de ronda", roundEnd:"Fin de ronda", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", current:"Actual", maximum:"Máximo",
+    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", conditions:"Condiciones", activeConditions:"Condiciones activas", noneConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar", durationRounds:"Duración (rondas)", stacking:"Acumulación", round:"Ronda", nextRound:"Avanzar ronda", advancedRound:"Ronda {round} iniciada", expiredConditions:"Condiciones expiradas", countdownsTicked:"Contadores avanzaron", autoActions:"Acciones automáticas", conditionEffects:"Efectos de condiciones", roundsShort:"rondas", noStateOptions:"Sin opciones de estado", rollOneDie:"Tirar y gastar 1 dado", rollWaiting:"Esperando tirada.", dicePoolEmpty:"No quedan dados.", effectCondition:"Aplicar condición", roundStart:"Inicio de ronda", roundEnd:"Fin de ronda", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", current:"Actual", maximum:"Máximo",
     on:"Activado", off:"Desactivado", saveState:"Guardar estado", saved:"Estado de la criatura guardado.",
     stateError:"No se pudo guardar el estado de esta instancia.", close:"Cerrar ficha",
     missingInstance:"Esta instancia ya no existe en este encuentro. Abre de nuevo la gestión para actualizar los datos.",
@@ -120,7 +119,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"Encounter management is available to the Game Master only.",
     sceneError:"Open an Owlbear scene to prepare and manage encounters.",
     instanceSheet:"INDIVIDUAL SHEET · ENCOUNTER", instanceHelp:"State belonging only to this creature in this encounter.",
-    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", conditions:"Conditions", activeConditions:"Active conditions", noneConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove", durationRounds:"Duration (rounds)", stacking:"Stacking", round:"Round", nextRound:"Advance round", advancedRound:"Round {round} started", expiredConditions:"Expired conditions", countdownsTicked:"Countdowns ticked", autoActions:"Automatic actions", conditionEffects:"Condition effects", roundsShort:"rnd.", noStateOptions:"No state options", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.", effectCondition:"Apply condition", roundStart:"Round start", roundEnd:"Round end", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", current:"Current", maximum:"Maximum",
+    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", conditions:"Conditions", activeConditions:"Active conditions", noneConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove", durationRounds:"Duration (rounds)", stacking:"Stacking", round:"Round", nextRound:"Advance round", advancedRound:"Round {round} started", expiredConditions:"Expired conditions", countdownsTicked:"Countdowns ticked", autoActions:"Automatic actions", conditionEffects:"Condition effects", roundsShort:"rnd.", noStateOptions:"No state options", rollOneDie:"Roll and spend 1 die", rollWaiting:"Waiting for roll.", dicePoolEmpty:"No dice remaining.", effectCondition:"Apply condition", roundStart:"Round start", roundEnd:"Round end", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", current:"Current", maximum:"Maximum",
     on:"On", off:"Off", saveState:"Save state", saved:"Creature state saved.",
     stateError:"Could not save this instance state.", close:"Close sheet",
     missingInstance:"This instance no longer exists in this encounter. Reopen the manager to refresh the data.",
@@ -152,12 +151,23 @@ function normalizeCreatureSnapshot(value: unknown): CreatureRecord | null {
   const unique = <T extends { id: string }>(items: T[]): T[] => Array.from(new Map(items.map((item) => [item.id, item])).values());
   const attributes = unique((Array.isArray(row.attributes) ? row.attributes : []).concat(phases.flatMap((phase) => Array.isArray(phase.attributes) ? phase.attributes : [])) as Array<{ id:string; label:string; value:string }>);
   const resources = unique((Array.isArray(row.resources) ? row.resources : []).concat(phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : [])) as CreatureRecord["resources"]);
-  const abilities = unique((Array.isArray(row.abilities) ? row.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as CreatureRecord["abilities"]);
-  return Object.assign({}, row, {
+  const abilities = unique((Array.isArray(row.abilities) ? row.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as CreatureRecord["abilities"]).map((ability) => {
+    const legacy = asObject(ability);
+    const sanitized = Object.assign({}, legacy);
+    if (sanitized.effectTarget === "condition") {
+      sanitized.mode = "info";
+      delete sanitized.effectTarget;
+    }
+    delete sanitized.conditionId;
+    delete sanitized.effectDurationRounds;
+    return sanitized as unknown as CreatureRecord["abilities"][number];
+  });
+  const creature = Object.assign({}, row, {
     attributes, resources, abilities,
-    conditions:Array.isArray(row.conditions) ? row.conditions : [],
     damageDefense:normalizeDamageDefense(row.damageDefense)
-  }) as unknown as CreatureRecord;
+  }) as Record<string, unknown>;
+  delete creature.conditions;
+  return creature as unknown as CreatureRecord;
 }
 function initialResources(creature: CreatureRecord): Record<string, ResourceState> {
   const state: Record<string, ResourceState> = {};
@@ -170,7 +180,7 @@ function freshInstances(entry: EncounterEntry, quantity: number): EncounterInsta
   const result: EncounterInstance[] = [];
   for (let i = 0; i < quantity; i += 1) {
     result.push({
-      id:id(), resourceState:initialResources(entry.template), abilityUses:{}, activeConditions:[],
+      id:id(), resourceState:initialResources(entry.template), abilityUses:{},
       temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0) || 0)
     });
   }
@@ -201,7 +211,6 @@ function normalizeSceneData(raw: unknown): SceneData {
             tokenId:typeof instance.tokenId === "string" ? instance.tokenId : undefined,
             resourceState:asObject(instance.resourceState) as Record<string, ResourceState>,
             abilityUses:asObject(instance.abilityUses) as Record<string, number>,
-            activeConditions:normalizeActiveConditions(instance.activeConditions),
             temporaryHp:typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
             damageReduction:typeof instance.damageReduction === "number" ? Math.max(0, instance.damageReduction) : Math.max(0, Number(template.damageReduction?.enabled ? template.damageReduction.value : 0) || 0)
           };
@@ -326,7 +335,7 @@ export async function renderEncounterManager(
           const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
           const reduction = Math.max(0, Number(instance.damageReduction ?? (entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0)) || 0);
           const result = resolveDamage({
-            amount:Math.max(0, damage - conditionIncomingDamageModifier({ activeConditions:instance.activeConditions || [] })), damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
+            amount:damage, damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
             flatReduction:reduction, temporaryHp:temporary, currentHp:current
           });
           instance.temporaryHp = result.remainingTemporaryHp;
@@ -375,21 +384,11 @@ export async function renderEncounterManager(
         const instances = entry.instances.map(function (instance, index) {
           const linkedState = instance.tokenId ? '<span class="instance-link-state is-linked">' + tr(language, "linked") + ' · ' + escapeHtml(instance.tokenId.slice(-6)) + '</span><button type="button" class="instance-action" data-unlink-instance="' + escapeHtml(instance.id) + '">× ' + tr(language, "unbind") + '</button>'
             : '<span class="instance-link-state">' + tr(language, "noToken") + '</span><button type="button" class="instance-action" data-link-instance="' + escapeHtml(instance.id) + '">' + tr(language, "bind") + '</button>';
-          const activeConditions = (instance.activeConditions || []).map(function (condition) {
-            return '<span class="condition-chip"><i>' + escapeHtml(condition.icon) + '</i>' + escapeHtml(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr(language, "roundsShort") : '') + (isActive ? '<button type="button" data-remove-enc-condition="' + escapeHtml(instance.id) + '" data-active-condition="' + escapeHtml(condition.id) + '">×</button>' : '') + '</span>';
-          }).join("");
           const manualAbilities = (entry.template.abilities || []).filter(function (ability) { return ability.mode && ability.mode !== "info" && (ability.trigger || "manual") === "manual"; }).map(function (ability) {
             return '<button type="button" class="instance-action encounter-ability-action" data-use-encounter-ability="' + escapeHtml(ability.id) + '" data-instance-id="' + escapeHtml(instance.id) + '">' + escapeHtml(ability.name) + '</button>';
           }).join("");
-          const conditionOptions = (entry.template.conditions || []).map(function (condition) { return '<option value="' + escapeHtml(condition.id) + '">' + escapeHtml(condition.icon + " " + condition.name) + '</option>'; }).join("");
-          const conditionControls = isActive && conditionOptions
-            ? '<div class="encounter-instance-condition-add"><select data-condition-choice="' + escapeHtml(instance.id) + '">' + conditionOptions + '</select><button type="button" class="instance-action" data-apply-enc-condition="' + escapeHtml(instance.id) + '">' + tr(language, "applyCondition") + '</button></div>'
-            : "";
-          const actionControls = isActive && (manualAbilities || conditionControls)
-            ? '<div class="encounter-instance-rule-actions">' + manualAbilities + conditionControls + '</div>'
-            : "";
-          const conditionLine = activeConditions ? '<div class="encounter-instance-conditions">' + activeConditions + '</div>' : "";
-          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + conditionLine + actionControls + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
+          const actionControls = isActive && manualAbilities ? '<div class="encounter-instance-rule-actions">' + manualAbilities + '</div>' : "";
+          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + actionControls + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
         }).join("");
         const emptyEntry = entry.instances.length === 0
           ? '<div class="entry-regenerate"><span>0 / ' + entry.quantity + ' ' + tr(language, "count") + '</span><button type="button" class="instance-action" data-regenerate="' + escapeHtml(entry.id) + '">' + tr(language, "generate") + '</button></div>'
@@ -541,10 +540,8 @@ export async function renderEncounterManager(
           data = latest;
           notice = tr(language, "advancedRound").replace("{round}", String(result.round));
           const details = [
-            result.expired.length ? tr(language, "expiredConditions") + ": " + result.expired.join(", ") : "",
             result.ticked.length ? tr(language, "countdownsTicked") + ": " + result.ticked.join(", ") : "",
-            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : "",
-            result.periodic.length ? tr(language, "conditionEffects") + ": " + result.periodic.join(", ") : ""
+            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : ""
           ].filter(Boolean);
           if (details.length) notice += " · " + details.join(" · ");
           paint();
@@ -573,52 +570,6 @@ export async function renderEncounterManager(
             await writeSceneData(latest);
             data = latest;
             notice = resultMessage;
-            paint();
-          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
-        })();
-      });
-    });
-
-    document.querySelectorAll<HTMLButtonElement>("[data-apply-enc-condition]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        if (!current) return;
-        void (async function () {
-          try {
-            const latest = await readSceneData();
-            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
-            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
-            let appliedMessage = "";
-            target.entries.forEach(function (entry) {
-              const instance = entry.instances.find(function (item) { return item.id === button.dataset.applyEncCondition; });
-              const selected = document.querySelector<HTMLSelectElement>('[data-condition-choice="' + button.dataset.applyEncCondition + '"]')?.value || "";
-              const definition = entry.template.conditions.find(function (condition) { return condition.id === selected; });
-              if (instance && definition) appliedMessage = applyCondition(instance, definition, target.round).message;
-            });
-            if (!appliedMessage) return;
-            await writeSceneData(latest);
-            data = latest;
-            notice = appliedMessage;
-            paint();
-          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
-        })();
-      });
-    });
-
-    document.querySelectorAll<HTMLButtonElement>("[data-remove-enc-condition]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        if (!current) return;
-        void (async function () {
-          try {
-            const latest = await readSceneData();
-            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
-            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
-            target.entries.forEach(function (entry) {
-              entry.instances.forEach(function (instance) {
-                if (instance.id === button.dataset.removeEncCondition) removeCondition(instance, button.dataset.activeCondition || "");
-              });
-            });
-            await writeSceneData(latest);
-            data = latest;
             paint();
           } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
         })();
@@ -772,7 +723,7 @@ export async function renderEncounterManager(
 
       const entry: EncounterEntry = {
         id:id(), templateId:creature.id, template:clone(creature), quantity:1,
-        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{}, activeConditions:[] }]
+        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{} }]
       };
       const instanceId = entry.instances[0].id;
       const latest = await readSceneData();
@@ -806,6 +757,10 @@ export async function renderEncounterInstancePage(
   app: HTMLDivElement
 ): Promise<boolean> {
   try {
+    if (await OBR.player.getRole() !== "GM") {
+      app.innerHTML = '<main class="instance-shell"><p class="instance-error">' + tr(language, "gmOnly") + '</p></main>';
+      return true;
+    }
     const found = await OBR.scene.items.getItems([itemId]);
     const token = found[0];
     if (!token) return false;
@@ -825,12 +780,11 @@ export async function renderEncounterInstancePage(
       return true;
     }
 
-    const editable = await OBR.player.getRole() === "GM";
+    const editable = true;
     const creature = entry.template;
     const resources = creature.resources || [];
     const attributesData = creature.attributes || [];
     const abilitiesData = creature.abilities || [];
-    instance.activeConditions = normalizeActiveConditions(instance.activeConditions);
     instance.abilityUses = instance.abilityUses || {};
     let resourceMarkup = "";
     if (!resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
@@ -853,7 +807,7 @@ export async function renderEncounterInstancePage(
           : '<div class="instance-read-value">' + escapeHtml(state.value || "—") + '</div>';
       } else if (counted) {
         control = editable ? '<div class="instance-bar-controls"><label><span>' + tr(language, "current") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr(language, "maximum") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>' : '<div class="instance-read-value">' + state.current + ' / ' + state.maximum + '</div>';
-        if (editable && resource.kind === "dicePool") control += '<button type="button" class="button button-quiet dice-pool-roll" data-enc-dice-pool="' + escapeHtml(resource.id) + '">' + tr(language, "rollOneDie") + ' · d' + (resource.diceSides || 6) + '</button><output data-enc-dice-output="' + escapeHtml(resource.id) + '"></output>';
+        if (editable && resource.kind === "dicePool") control += '<button type="button" class="button button-quiet dice-pool-roll" data-enc-dice-pool="' + escapeHtml(resource.id) + '">' + tr(language, "rollOneDie") + ' · d' + (resource.diceSides || 6) + '</button><output class="ability-roll-result" data-enc-dice-output="' + escapeHtml(resource.id) + '">' + tr(language, "rollWaiting") + '</output>';
       } else if (resource.kind === "calculated") {
         control = '<small class="field-help"> ' + tr(language, "calculated") + '</small>';
       } else if (!editable) {
@@ -869,12 +823,6 @@ export async function renderEncounterInstancePage(
       resourceMarkup += '<div class="instance-resource' + (counted ? " is-bar" : "") + '">' + preview + control + '</div>';
     });
 
-    const activeConditions = (instance.activeConditions || []).map(function (condition) {
-      return '<span class="condition-chip"><i>' + escapeHtml(condition.icon) + '</i>' + escapeHtml(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr(language, "roundsShort") : '') + (editable ? '<button type="button" data-enc-remove-condition="' + escapeHtml(condition.id) + '">×</button>' : '') + '</span>';
-    }).join("");
-    const conditionSelect = (creature.conditions || []).map(function (condition) { return '<option value="' + escapeHtml(condition.id) + '">' + escapeHtml(condition.icon + " " + condition.name) + '</option>'; }).join("");
-    const conditions = '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "activeConditions") + '</h3></div>' + (activeConditions ? '<div class="condition-chip-list">' + activeConditions + '</div>' : '<p class="collection-empty">' + tr(language, "noneConditions") + '</p>') + (editable && conditionSelect ? '<div class="instance-condition-actions"><select id="enc-condition-choice">' + conditionSelect + '</select><button type="button" class="button button-quiet" id="enc-condition-apply">' + tr(language, "applyCondition") + '</button></div>' : '') + '</section>';
-
     const attributes = attributesData.length
       ? '<div class="attribute-grid">' + attributesData.map(function (attribute) { return '<div class="attribute-item"><span>' + escapeHtml(attribute.label) + '</span><strong>' + escapeHtml(attribute.value) + '</strong></div>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAttributes") + '</p>';
@@ -884,7 +832,7 @@ export async function renderEncounterInstancePage(
           const action = editable && ability.mode && ability.mode !== "info" && trigger === "manual"
             ? '<button type="button" class="ability-action-button" data-enc-ability="' + escapeHtml(ability.id) + '">' + tr(language, "useAbility") + '</button>' : "";
           const triggerNote = trigger !== "manual" ? '<small class="field-help">' + tr(language, trigger === "roundStart" ? "roundStart" : "roundEnd") + '</small>' : "";
-          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + triggerNote + '<output class="instance-action-output" data-enc-action-output="' + escapeHtml(ability.id) + '"></output></article>';
+          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + triggerNote + '<output class="ability-roll-result" data-enc-action-output="' + escapeHtml(ability.id) + '">Aguardando rolagem.</output></article>';
         }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
@@ -899,7 +847,7 @@ export async function renderEncounterInstancePage(
     ].join("");
     const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div>' + (defenseTraits ? '<div class="damage-defense-summary">' + defenseTraits + '</div>' : "") + '</section>';
     const appearanceStyle = 'style="' + sheetAppearanceVariables(creature.appearance, element === "custom") + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
-    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header" data-glyph="' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + '">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + ' · ' + tr(language, "round") + ' ' + encounter.round + '</p></div></header>' + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + conditions + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header" data-glyph="' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + '">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + ' · ' + tr(language, "round") + ' ' + encounter.round + '</p></div></header>' + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     if (editable) {
@@ -946,8 +894,7 @@ export async function renderEncounterInstancePage(
           else if (field === "enabled") value.enabled = (input as HTMLInputElement).checked;
         });
         targetInstance.resourceState = next;
-        targetInstance.activeConditions = instance!.activeConditions;
-        targetInstance.abilityUses = instance!.abilityUses;
+         targetInstance.abilityUses = instance!.abilityUses;
         targetInstance.temporaryHp = readForm ? Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.value) || 0) : Math.max(0, Number(instance!.temporaryHp) || 0);
         targetInstance.damageReduction = readForm ? Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.value) || 0) : Math.max(0, Number(instance!.damageReduction ?? targetInstance.damageReduction) || 0);
         await writeSceneData(latest);
@@ -990,19 +937,6 @@ export async function renderEncounterInstancePage(
               if (refreshedOutput) refreshedOutput.textContent = result.message;
             });
           }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
-        });
-      });
-      document.querySelector<HTMLButtonElement>("#enc-condition-apply")?.addEventListener("click", function () {
-        const conditionId = document.querySelector<HTMLSelectElement>("#enc-condition-choice")?.value || "";
-        const definition = creature.conditions.find(function (condition) { return condition.id === conditionId; });
-        if (!definition) return;
-        applyCondition(instance!, definition, encounter.round);
-        void saveEncounterState(false, false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
-      });
-      document.querySelectorAll<HTMLButtonElement>("[data-enc-remove-condition]").forEach(function (button) {
-        button.addEventListener("click", function () {
-          if (!removeCondition(instance!, button.dataset.encRemoveCondition || "")) return;
-          void saveEncounterState(false, false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
         });
       });
       document.querySelectorAll<HTMLButtonElement>("[data-enc-dice-pool]").forEach(function (button) {
