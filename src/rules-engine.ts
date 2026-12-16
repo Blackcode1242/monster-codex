@@ -329,7 +329,6 @@ export function advanceRoundState(
       });
     }));
   };
-  runTriggers("roundEnd", currentRound);
   encounter.entries.forEach((entry) => entry.instances.forEach((instance) => {
     if (!instance.resourceState) instance.resourceState = {};
     if (!instance.activeConditions) instance.activeConditions = [];
@@ -351,6 +350,7 @@ export function advanceRoundState(
       return true;
     });
   }));
+  runTriggers("roundEnd", currentRound);
   encounter.round = currentRound + 1;
   runTriggers("roundStart", encounter.round);
   return { round:encounter.round, expired, ticked, triggered };
