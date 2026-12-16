@@ -7,21 +7,21 @@ import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./u
 import { setupMapHealthHud } from "./map-hud";
 import { rollDice, formatDiceRoll } from "./dice";
 import { normalizeDamageDefense, formatDamageTypes, parseDamageTypes, damageTypeLabel, type DamageDefenseProfile } from "./rules";
+import { executeAbility, evaluateCalculatedValue, normalizeCondition, normalizeActiveConditions, type ConditionDefinition, type ActiveCondition } from "./rules-engine";
 
 type Language = "pt" | "es" | "en";
-type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock";
+type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state";
 type Attribute = { id: string; label: string; value: string };
-type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth: boolean };
+type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth: boolean; formula?: string; options?: string[]; roundDecrement?: number; diceSides?: number };
 type AbilityMode = "info" | "resource" | "roll" | "effect";
-type Ability = { id: string; name: string; description: string; mode: AbilityMode; resourceId: string; cost: number; rollFormula: string; rollOutput: "sum" | "individual"; rollBonus: number; effectTarget: "resource" | "temporaryHp" | "damageReduction"; effectResourceId: string; effectOperation: "add" | "set" | "toggle"; effectValue: number };
-type Phase = { id: string; name: string; description: string; attributes?: Attribute[]; resources?: Resource[]; abilities?: Ability[] };
+type Ability = { id: string; name: string; description: string; mode: AbilityMode; resourceId: string; cost: number; rollFormula: string; rollOutput: "sum" | "individual"; rollBonus: number; effectTarget: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId: string; effectOperation: "add" | "set" | "toggle"; effectValue: number; conditionId?: string; effectDurationRounds?: number; trigger: "manual" | "roundStart" | "roundEnd"; target: "self" | "selected" | "all" };
 type ElementTheme = "blood" | "death" | "knowledge" | "energy" | "custom";
 type SheetAppearance = { symbol: string; accentColor: string; font: "cinzel" | "serif" | "sans" | "fantasy" | "mono"; border: "ornate" | "clean" | "minimal"; background: "dark" | "parchment" };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; phases: Phase[]; appearance: SheetAppearance; damageReduction: { enabled: boolean; value: number }; damageDefense: DamageDefenseProfile; createdAt: number };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl: string; element: ElementTheme; attributes: Attribute[]; resources: Resource[]; abilities: Ability[]; conditions: ConditionDefinition[]; appearance: SheetAppearance; damageReduction: { enabled: boolean; value: number }; damageDefense: DamageDefenseProfile; createdAt: number };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; phaseId?: string; damageReduction?: number; temporaryHp?: number };
+type LinkedInstance = { schemaVersion: number; instanceId: string; template: Creature; resourceState: Record<string, ResourceState>; activeConditions: ActiveCondition[]; damageReduction?: number; temporaryHp?: number };
 
-const VERSION = "0.8.2";
+const VERSION = "0.9.0";
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const STORAGE_KEY = "monster-codex:library:v1";
 const LANGUAGE_KEY = "monster-codex:language:v1";
@@ -195,7 +195,7 @@ function esc(value: string): string {
 }
 function num(value: unknown): number { const n = Number(value); return Number.isFinite(n) ? Math.max(0, n) : 0; }
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
-function kind(value: unknown): ResourceKind { return value === "number" || value === "text" || value === "toggle" || value === "list" || value === "clock" ? value : "bar"; }
+function kind(value: unknown): ResourceKind { return value === "number" || value === "text" || value === "toggle" || value === "list" || value === "clock" || value === "charges" || value === "countdown" || value === "dicePool" || value === "calculated" || value === "state" ? value : "bar"; }
 function elementTheme(value: unknown, legacy?: unknown): ElementTheme {
   if (value === "blood" || value === "death" || value === "knowledge" || value === "energy" || value === "custom") return value;
   if (legacy === "field") return "blood";
