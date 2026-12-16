@@ -374,8 +374,9 @@ async function syncOnce(): Promise<void> {
   const sceneData = asObject(sceneMetadata[ENCOUNTER_KEY]) as SceneData;
   const settings = normalizeSettings(roomMetadata[SETTINGS_KEY]);
   const isGM = role === "GM";
-  const canShow = isGM || settings.visibility === "status";
-  const mode: HudMode = isGM ? "full" : "status";
+  // HP status is GM-only: exposing even a reduced bar reveals encounter information.
+  const canShow = isGM;
+  const mode: HudMode = "full";
 
   // Remove the former shared 0.5.x/0.6.1 HUD once, on the GM client.
   if (isGM) {
