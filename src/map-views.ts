@@ -5,7 +5,7 @@ type Language = "pt" | "es" | "en";
 type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
 type Ability = { id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number };
 type Phase = { id: string; name: string; description: string; resources?: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[] };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string }; damageReduction?: { enabled?: boolean; value?: number }; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
 type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
@@ -28,7 +28,7 @@ const copy: Record<Language, Record<string, string>> = {
     gmOnly:"Os controles de combate são exclusivos do Mestre.", failed:"Não foi possível salvar a alteração.",
     resources:"Recursos", abilities:"Habilidades", passive:"Passiva", spend:"Consome recurso",
     insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
-    blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", on:"Ligado", off:"Desligado",
+    blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", on:"Ligado", off:"Desligado",
     hint:"− dano · + cura", vitality:"Vitalidade", noText:"escreva aqui…", temporaryHp:"Vida temporária", setTemporaryHp:"Definir"
   },
   es: {
@@ -38,7 +38,7 @@ const copy: Record<Language, Record<string, string>> = {
     gmOnly:"Los controles de combate son exclusivos del Director.", failed:"No se pudo guardar el cambio.",
     resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", spend:"Consume recurso",
     insufficient:"Recurso insuficiente.", fullSheet:"Ficha completa", phase:"Fase", use:"Usar", uses:"usos",
-    blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", on:"Activado", off:"Desactivado",
+    blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", on:"Activado", off:"Desactivado",
     hint:"− daño · + curación", vitality:"Vitalidad", noText:"escribe aquí…", temporaryHp:"Vida temporal", setTemporaryHp:"Definir"
   },
   en: {
@@ -48,7 +48,7 @@ const copy: Record<Language, Record<string, string>> = {
     gmOnly:"Combat controls are Game Master only.", failed:"Could not save the change.",
     resources:"Resources", abilities:"Abilities", passive:"Passive", spend:"Spends resource",
     insufficient:"Not enough resource.", fullSheet:"Full sheet", phase:"Phase", use:"Use", uses:"uses",
-    blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", on:"On", off:"Off",
+    blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", on:"On", off:"Off",
     hint:"− damage · + healing", vitality:"Vitality", noText:"type here…", temporaryHp:"Temporary HP", setTemporaryHp:"Set"
   }
 };
