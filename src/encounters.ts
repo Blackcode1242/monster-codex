@@ -1,6 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { rollDice, formatDiceRoll } from "./dice";
+import { normalizeDamageDefense, resolveDamage, damageTypeOptions, damageTypeLabel, type DamageDefenseProfile } from "./rules";
 
 export type CreatureRecord = {
   id: string;
@@ -17,6 +18,7 @@ export type CreatureRecord = {
   phases?: Array<{ id: string; name: string; description: string; attributes?: Array<{ id:string; label:string; value:string }>; resources?: Array<{ id:string; name:string; kind:"bar"|"number"|"text"|"toggle"|"list"|"clock"; current:number; maximum:number; value:string; enabled:boolean; isHealth?:boolean }>; abilities?: Array<{ id:string; name:string; description:string; mode?:"info"|"resource"|"roll"|"effect"; resourceId?:string; cost?:number; rollFormula?:string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number }> }>;
   appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string };
   damageReduction?: { enabled?: boolean; value?: number };
+  damageDefense?: DamageDefenseProfile;
   createdAt: number;
 };
 
@@ -45,7 +47,7 @@ const words: Record<Language, Record<string, string>> = {
     preserve:"Preservar estado", discard:"Descartar instâncias", endTitle:"Como deseja encerrar este encontro?",
     preserveHelp:"Guarda recursos e vínculos dos tokens para continuar em outra ocasião.",
     discardHelp:"Remove as instâncias e seus vínculos, mas mantém as criaturas preparadas para serem geradas novamente.",
-    batchDamage:"Dano em lote", batchDamageHelp:"Selecione no mapa os tokens deste encontro que devem receber o dano.", damageAmount:"Dano", applyDamage:"Aplicar dano", batchNoSelection:"Selecione os tokens no mapa antes de aplicar o dano.", batchNoTargets:"Nenhum token selecionado deste encontro possui uma barra de vida.", batchDamageAsk:"Aplicar {damage} de dano a {count} token(s) selecionado(s)?", batchDamageResult:"Dano aplicado a {count} token(s). {ignored} selecionado(s) ignorado(s).",
+    batchDamage:"Dano em lote", batchDamageHelp:"Selecione no mapa os tokens deste encontro que devem receber o dano.", damageAmount:"Dano", damageType:"Tipo de dano", resistances:"Resistências", vulnerabilities:"Vulnerabilidades", immunities:"Imunidades", applyDamage:"Aplicar dano", batchNoSelection:"Selecione os tokens no mapa antes de aplicar o dano.", batchNoTargets:"Nenhum token selecionado deste encontro possui uma barra de vida.", batchDamageAsk:"Aplicar {damage} de dano a {count} token(s) selecionado(s)?", batchDamageResult:"Dano aplicado a {count} token(s). {ignored} selecionado(s) ignorado(s).",
     cancel:"Cancelar", confirm:"Confirmar", deleteAsk:"Excluir este encontro e remover seus vínculos com tokens? Os modelos da biblioteca serão preservados.",
     tokenSelect:"Selecione exatamente um token de personagem no mapa.", notCharacter:"O item selecionado não é um token da camada de personagens.",
     overwrite:"Este token já está vinculado a outra ficha. Deseja substituir o vínculo?",
@@ -77,7 +79,7 @@ const words: Record<Language, Record<string, string>> = {
     preserve:"Preservar estado", discard:"Descartar instancias", endTitle:"¿Cómo deseas finalizar este encuentro?",
     preserveHelp:"Guarda los recursos y vínculos de los tokens para continuar en otra ocasión.",
     discardHelp:"Elimina las instancias y sus vínculos, pero conserva las criaturas preparadas para generarlas de nuevo.",
-    batchDamage:"Daño en lote", batchDamageHelp:"Selecciona en el mapa los tokens de este encuentro que recibirán el daño.", damageAmount:"Daño", applyDamage:"Aplicar daño", batchNoSelection:"Selecciona los tokens en el mapa antes de aplicar el daño.", batchNoTargets:"Ningún token seleccionado de este encuentro tiene una barra de vida.", batchDamageAsk:"¿Aplicar {damage} de daño a {count} token(s) seleccionado(s)?", batchDamageResult:"Daño aplicado a {count} token(s). Se ignoraron {ignored} selección(es).",
+    batchDamage:"Daño en lote", batchDamageHelp:"Selecciona en el mapa los tokens de este encuentro que recibirán el daño.", damageAmount:"Daño", damageType:"Tipo de daño", resistances:"Resistencias", vulnerabilities:"Vulnerabilidades", immunities:"Inmunidades", applyDamage:"Aplicar daño", batchNoSelection:"Selecciona los tokens en el mapa antes de aplicar el daño.", batchNoTargets:"Ningún token seleccionado de este encuentro tiene una barra de vida.", batchDamageAsk:"¿Aplicar {damage} de daño a {count} token(s) seleccionado(s)?", batchDamageResult:"Daño aplicado a {count} token(s). Se ignoraron {ignored} selección(es).",
     cancel:"Cancelar", confirm:"Confirmar", deleteAsk:"¿Eliminar este encuentro y quitar sus vínculos con los tokens? Los modelos de la biblioteca se conservarán.",
     tokenSelect:"Selecciona exactamente un token de personaje en el mapa.", notCharacter:"El elemento seleccionado no es un token de la capa de personajes.",
     overwrite:"Este token ya está vinculado a otra ficha. ¿Deseas reemplazar el vínculo?",
@@ -108,7 +110,7 @@ const words: Record<Language, Record<string, string>> = {
     preserve:"Preserve state", discard:"Discard instances", endTitle:"How would you like to end this encounter?",
     preserveHelp:"Keep resources and token links so you can continue later.",
     discardHelp:"Remove instances and token links, but keep the prepared creature templates for regeneration.",
-    batchDamage:"Batch damage", batchDamageHelp:"Select the tokens from this encounter on the map before applying damage.", damageAmount:"Damage", applyDamage:"Apply damage", batchNoSelection:"Select tokens on the map before applying damage.", batchNoTargets:"None of the selected tokens from this encounter has a health bar.", batchDamageAsk:"Apply {damage} damage to {count} selected token(s)?", batchDamageResult:"Damage applied to {count} token(s). Ignored selections: {ignored}.",
+    batchDamage:"Batch damage", batchDamageHelp:"Select the tokens from this encounter on the map before applying damage.", damageAmount:"Damage", damageType:"Damage type", resistances:"Resistances", vulnerabilities:"Vulnerabilities", immunities:"Immunities", applyDamage:"Apply damage", batchNoSelection:"Select tokens on the map before applying damage.", batchNoTargets:"None of the selected tokens from this encounter has a health bar.", batchDamageAsk:"Apply {damage} damage to {count} selected token(s)?", batchDamageResult:"Damage applied to {count} token(s). Ignored selections: {ignored}.",
     cancel:"Cancel", confirm:"Confirm", deleteAsk:"Delete this encounter and remove its token links? Library templates will be preserved.",
     tokenSelect:"Select exactly one character token on the map.", notCharacter:"The selected item is not a token on the character layer.",
     overwrite:"This token is already linked to another sheet. Replace the link?",
@@ -188,6 +190,7 @@ function normalizeSceneData(raw: unknown): SceneData {
             resourceState: asObject(instance.resourceState) as Record<string, ResourceState>,
             abilityUses: asObject(instance.abilityUses) as Record<string, number>,
             temporaryHp: typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
+            damageReduction: typeof instance.damageReduction === "number" ? Math.max(0, instance.damageReduction) : Math.max(0, Number(template.damageReduction?.enabled ? template.damageReduction.value : 0) || 0),
             phaseId: typeof instance.phaseId === "string" ? instance.phaseId : undefined
           };
         })
@@ -276,7 +279,7 @@ export async function renderEncounterManager(
     }
   }
 
-  async function applyBatchDamage(encounterId: string, damage: number): Promise<void> {
+  async function applyBatchDamage(encounterId: string, damage: number, damageType = ""): Promise<void> {
     try {
       const selection = await OBR.player.getSelection();
       if (!selection || !selection.length) { notice = tr(language, "batchNoSelection"); paint(); return; }
@@ -311,12 +314,13 @@ export async function renderEncounterManager(
           const maximum = Number.isFinite(maximumValue) ? Math.max(0, maximumValue) : Math.max(0, health.maximum);
           const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
           const reduction = Math.max(0, Number(instance.damageReduction ?? (entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0)) || 0);
-          const effectiveDamage = Math.max(0, damage - reduction);
-          const absorbed = Math.min(temporary, effectiveDamage);
-          const remaining = effectiveDamage - absorbed;
-          instance.temporaryHp = temporary - absorbed;
+          const result = resolveDamage({
+            amount:damage, damageType, defenses:normalizeDamageDefense(entry.template.damageDefense),
+            flatReduction:reduction, temporaryHp:temporary, currentHp:current
+          });
+          instance.temporaryHp = result.remainingTemporaryHp;
           states[health.id] = {
-            current:Math.max(0, current - remaining),
+            current:result.remainingHp,
             maximum,
             value:typeof raw.value === "string" ? raw.value : health.value,
             enabled:typeof raw.enabled === "boolean" ? raw.enabled : health.enabled
@@ -365,7 +369,9 @@ export async function renderEncounterManager(
         const emptyEntry = entry.instances.length === 0
           ? '<div class="entry-regenerate"><span>0 / ' + entry.quantity + ' ' + tr(language, "count") + '</span><button type="button" class="instance-action" data-regenerate="' + escapeHtml(entry.id) + '">' + tr(language, "generate") + '</button></div>'
           : '<div class="entry-instance-list">' + instances + '</div>';
-        return '<section class="encounter-creature-entry"><header><span class="entry-sigil"><span>' + escapeHtml((entry.template.name[0] || "•").toUpperCase()) + '</span></span><div class="encounter-entry-title"><h4>' + escapeHtml(entry.template.name) + '</h4><p>' + escapeHtml([entry.template.system, entry.template.category].filter(Boolean).join(" · ")) + '</p><small>' + entry.instances.length + ' / ' + entry.quantity + ' · ' + linked + ' ' + tr(language, "linked").toLowerCase() + '</small></div></header>' + emptyEntry + '</section>';
+        const entryTheme = elementTheme(entry.template.element, entry.template.sheetPreset);
+         const entryStyle = entryTheme === "custom" ? ' style="' + sheetAppearanceVariables(entry.template.appearance, true) + '"' : "";
+         return '<section class="encounter-creature-entry element-' + entryTheme + '"' + entryStyle + '><header><span class="entry-sigil"><span>' + escapeHtml((entry.template.name[0] || "•").toUpperCase()) + '</span></span><div class="encounter-entry-title"><h4>' + escapeHtml(entry.template.name) + '</h4><p>' + escapeHtml([entry.template.system, entry.template.category].filter(Boolean).join(" · ")) + '</p><small>' + entry.instances.length + ' / ' + entry.quantity + ' · ' + linked + ' ' + tr(language, "linked").toLowerCase() + '</small></div></header>' + emptyEntry + '</section>';
       }).join("") : '<div class="encounter-list-empty">' + tr(language, "noEntries") + '</div>';
 
       const creatureOptions = creatures.map(function (creature) {
@@ -378,7 +384,7 @@ export async function renderEncounterManager(
         ? '<button class="button button-danger" id="enc-end" type="button">' + tr(language, "end") + '</button>'
         : '<button class="button button-primary" id="enc-activate" type="button">' + tr(language, "activate") + '</button>';
       detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' +
-        (isActive ? '<section class="encounter-batch-damage"><div class="encounter-batch-copy"><h3>' + tr(language, "batchDamage") + '</h3><p>' + tr(language, "batchDamageHelp") + '</p></div><div class="encounter-batch-controls"><label><span>' + tr(language, "damageAmount") + '</span><input id="enc-batch-damage-value" type="number" min="1" step="1" value="1"/></label><button class="button button-danger" id="enc-batch-damage" type="button">' + tr(language, "applyDamage") + '</button></div></section>' : '') +
+        (isActive ? '<section class="encounter-batch-damage"><div class="encounter-batch-copy"><h3>' + tr(language, "batchDamage") + '</h3><p>' + tr(language, "batchDamageHelp") + '</p></div><div class="encounter-batch-controls"><label><span>' + tr(language, "damageAmount") + '</span><input id="enc-batch-damage-value" type="number" min="1" step="1" value="1"/></label><label><span>' + tr(language, "damageType") + '</span><select id="enc-batch-damage-type">' + damageTypeOptions(language) + '</select></label><button class="button button-danger" id="enc-batch-damage" type="button">' + tr(language, "applyDamage") + '</button></div></section>' : '') +
         '<section class="encounter-add-section"><h3>' + tr(language, "addCreature") + '</h3><div class="encounter-add-row">' + selectControl + '<label class="quantity-control"><span>' + tr(language, "quantity") + '</span><input id="enc-quantity" type="number" min="1" max="40" value="1"/></label><button class="button button-primary" id="enc-add" type="button">' + tr(language, "add") + '</button></div>' +
         '<div class="encounter-token-add"><p>' + tr(language, "tokenHelp") + '</p><button class="button button-quiet" id="enc-add-token" type="button">' + tr(language, "addToken") + '</button></div></section>' +
         '<section class="encounter-roster"><div class="encounter-section-heading"><h3>' + tr(language, "creatures") + '</h3><span>' + current.entries.length + '</span></div>' + entryMarkup + '</section>' +
@@ -498,8 +504,9 @@ export async function renderEncounterManager(
     document.querySelector("#enc-batch-damage")?.addEventListener("click", function () {
       if (!current) return;
       const damage = Number(document.querySelector<HTMLInputElement>("#enc-batch-damage-value")?.value || 0);
+      const damageType = document.querySelector<HTMLSelectElement>("#enc-batch-damage-type")?.value || "";
       if (!Number.isFinite(damage) || damage <= 0) return;
-      void applyBatchDamage(current.id, Math.floor(damage));
+      void applyBatchDamage(current.id, Math.floor(damage), damageType);
     });
 
     document.querySelectorAll<HTMLButtonElement>("[data-link-instance]").forEach(function (button) {
@@ -737,7 +744,13 @@ export async function renderEncounterInstancePage(
     const element = elementTheme(creature.element, creature.sheetPreset);
     const damageReduction = Math.max(0, Number(instance.damageReduction ?? (creature.damageReduction?.enabled ? creature.damageReduction.value : 0)) || 0);
     const temporaryHp = Math.max(0, Number(instance.temporaryHp) || 0);
-    const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div></section>';
+    const defenses = normalizeDamageDefense(creature.damageDefense);
+     const defenseTraits = [
+       defenses.resistances.length ? '<div class="damage-defense-row is-resistance"><strong>' + tr(language, "resistances") + '</strong><span>' + defenses.resistances.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : "",
+       defenses.vulnerabilities.length ? '<div class="damage-defense-row is-vulnerability"><strong>' + tr(language, "vulnerabilities") + '</strong><span>' + defenses.vulnerabilities.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : "",
+       defenses.immunities.length ? '<div class="damage-defense-row is-immunity"><strong>' + tr(language, "immunities") + '</strong><span>' + defenses.immunities.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : ""
+     ].join("");
+     const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div>' + (defenseTraits ? '<div class="damage-defense-summary">' + defenseTraits + '</div>' : "") + '</section>';
     const appearanceStyle = 'style="' + sheetAppearanceVariables(creature.appearance, element === "custom") + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
     app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header" data-glyph="' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + '">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
