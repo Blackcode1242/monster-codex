@@ -377,7 +377,7 @@ export function executeAbility(
 }
 
 /** Sum of active condition modifiers. Positive incoming-damage values reduce damage; negative values increase it. */
-export function conditionIncomingDamageModifier(instance: RuleInstance): number {
+export function conditionIncomingDamageModifier(instance: Pick<RuleInstance, "activeConditions">): number {
   return (instance.activeConditions || []).reduce((sum, condition) =>
     sum + safeNumber(condition.incomingDamageModifier) * Math.max(1, condition.stacks || 1), 0);
 }
@@ -402,7 +402,7 @@ export function applyPeriodicConditionEffects(creature: RuleCreature, instance: 
     if (effect.type === "healing") {
       const healed = Math.min(state.maximum || Number.MAX_SAFE_INTEGER, amount);
       state.current = Math.min(state.maximum || Number.MAX_SAFE_INTEGER, state.current + healed);
-      messages.push(condition.name + ": +" + healed + " PV");
+      messages.push(condition.name + ": +" + healed);
     } else {
       const adjustedAmount = Math.max(0, amount - conditionIncomingDamageModifier(instance));
       const result = resolveDamage({
@@ -415,7 +415,7 @@ export function applyPeriodicConditionEffects(creature: RuleCreature, instance: 
       });
       instance.temporaryHp = result.remainingTemporaryHp;
       state.current = result.remainingHp;
-      messages.push(condition.name + ": -" + result.healthDamage + " PV");
+      messages.push(condition.name + ": -" + result.healthDamage);
     }
     instance.resourceState[resource.id] = state;
   });
