@@ -1225,3 +1225,31 @@ body.map-popover-mode .mc-temp-hp-controls button { white-space: nowrap; }
 @media (max-width: 600px) {
   .element-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+
+.mc-card.sheet-customized { font-family: var(--sheet-font, var(--f-ui)); }
+.mc-card.sheet-customized[data-sheet-background="parchment"] {
+  color: #2e271d;
+  background: #e8dcc2;
+  border-radius: 17px;
+}
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-frame {
+  color: #2e271d;
+  border-color: color-mix(in srgb, var(--element) 58%, #73552b);
+  background: linear-gradient(180deg, #f1e6cf, #dfd0b3);
+  box-shadow: 0 12px 30px rgba(0,0,0,.34), inset 0 0 0 4px rgba(85,62,32,.12);
+}
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-name,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-damage-reduction strong,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-temp-hp-label strong,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-bar-text,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-apply { color: #2e271d; }
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-damage-reduction,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-temp-hp-controls input,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-adjust input {
+  color: #2e271d;
+  border-color: color-mix(in srgb, var(--element) 48%, #73552b);
+  background: rgba(255,255,255,.48);
+}
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-temp-hp-label,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-hint { color: #514431; }
