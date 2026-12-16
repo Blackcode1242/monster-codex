@@ -4,10 +4,9 @@ type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle";
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean };
 type Ability = { id: string; name: string; description: string; mode?: "info" | "resource"; resourceId?: string; cost?: number };
-type Phase = { id: string; name: string; description: string };
-type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Array<{ id: string; label: string; value: string }>; resources: Resource[]; abilities: Ability[]; phases?: Phase[]; sheetPreset?: string };
+type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Array<{ id: string; label: string; value: string }>; resources: Resource[]; abilities: Ability[]; sheetPreset?: string };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type Instance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string };
+type Instance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number> };
 type Entry = { id: string; template: Creature; instances: Instance[] };
 type Encounter = { id: string; name: string; status: string; entries: Entry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
@@ -21,7 +20,7 @@ const words: Record<Language, Record<string, string>> = {
     noActiveHelp:"Ative um encontro na seção Encontros para administrar suas criaturas aqui.",
     noScene:"Abra uma cena do Owlbear para utilizar o painel de combate.", gmOnly:"Somente o Mestre pode controlar o combate.",
     expand:"Expandir", collapse:"Recolher", instance:"Instância", token:"Token", unlinked:"Sem token",
-    resources:"Recursos", attributes:"Atributos", abilities:"Habilidades", phase:"Fase atual", noPhase:"Sem fases configuradas",
+    resources:"Recursos", attributes:"Atributos", abilities:"Habilidades",
     current:"Atual", maximum:"Máximo", on:"Ligado", off:"Desligado", save:"Salvar alterações",
     saved:"Alterações salvas.", saveError:"Não foi possível salvar as alterações.",
     passive:"Passiva", resourceCost:"Consome recurso", use:"Usar",
@@ -34,7 +33,7 @@ const words: Record<Language, Record<string, string>> = {
     noActiveHelp:"Activa un encuentro en la sección Encuentros para administrar aquí tus criaturas.",
     noScene:"Abre una escena de Owlbear para utilizar el panel de combate.", gmOnly:"Solo el Director puede controlar el combate.",
     expand:"Expandir", collapse:"Contraer", instance:"Instancia", token:"Token", unlinked:"Sin token",
-    resources:"Recursos", attributes:"Atributos", abilities:"Habilidades", phase:"Fase actual", noPhase:"No hay fases configuradas",
+    resources:"Recursos", attributes:"Atributos", abilities:"Habilidades",
     current:"Actual", maximum:"Máximo", on:"Activado", off:"Desactivado", save:"Guardar cambios",
     saved:"Cambios guardados.", saveError:"No se pudieron guardar los cambios.",
     passive:"Pasiva", resourceCost:"Consume recurso", use:"Usar",
@@ -47,7 +46,7 @@ const words: Record<Language, Record<string, string>> = {
     noActiveHelp:"Activate an encounter in the Encounters section to manage its creatures here.",
     noScene:"Open an Owlbear scene to use the combat panel.", gmOnly:"Only the Game Master can control combat.",
     expand:"Expand", collapse:"Collapse", instance:"Instance", token:"Token", unlinked:"No token",
-    resources:"Resources", attributes:"Attributes", abilities:"Abilities", phase:"Current phase", noPhase:"No phases configured",
+    resources:"Resources", attributes:"Attributes", abilities:"Abilities",
     current:"Current", maximum:"Maximum", on:"On", off:"Off", save:"Save changes",
     saved:"Changes saved.", saveError:"Could not save changes.",
     passive:"Passive", resourceCost:"Spend resource", use:"Use",
@@ -169,7 +168,6 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
             resource.kind === "toggle" ? resource.name + " " + (state.enabled ? tr(language, "on") : tr(language, "off")) :
             resource.name + " " + (state.value || "—");
         }).join(" · ");
-        const phase = (creature.phases || []).find(function (item) { return item.id === instance.phaseId; }) || (creature.phases || [])[0];
         const tokenSummary = instance.tokenId ? tr(language, "token") + " " + instance.tokenId.slice(-5) : tr(language, "unlinked");
         const compact = '<div class="combat-compact-meta">' + esc([creature.system, creature.category, tokenSummary].filter(Boolean).join(" · ")) + (resourceSummary ? ' <span>·</span> ' + esc(resourceSummary) : "") + '</div>';
         let details = "";
@@ -189,9 +187,8 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
             }
             return '<article class="combat-ability"><div><strong>' + esc(ability.name) + '</strong><small>' + modeLabel + (uses ? ' · ' + tr(language, "uses") + ': ' + uses : "") + '</small><p>' + esc(ability.description || "") + '</p></div>' + action + '</article>';
           }).join("") : '<p class="combat-muted">' + tr(language, "noAbilities") + '</p>';
-          const phaseControl = (creature.phases || []).length ? '<label class="combat-phase"><span>' + tr(language, "phase") + '</span><select data-combat-phase="' + esc(instance.id) + '">' + (creature.phases || []).map(function (item) { return '<option value="' + esc(item.id) + '" ' + (phase?.id === item.id ? "selected" : "") + '>' + esc(item.name) + '</option>'; }).join("") + '</select>' + (phase?.description ? '<small>' + esc(phase.description) + '</small>' : '') + '</label>' : "";
           const attributes = creature.attributes?.length ? '<div class="combat-attributes">' + creature.attributes.map(function (item) { return '<span><small>' + esc(item.label) + '</small><strong>' + esc(item.value) + '</strong></span>'; }).join("") + '</div>' : "";
-          details = '<div class="combat-expanded"><div class="combat-detail-grid"><section><h3>' + tr(language, "resources") + '</h3><div class="combat-resources">' + resources + '</div></section><section><h3>' + tr(language, "abilities") + '</h3><div class="combat-abilities">' + abilities + '</div></section></div>' + phaseControl + (attributes ? '<section class="combat-attribute-section"><h3>' + tr(language, "attributes") + '</h3>' + attributes + '</section>' : '') + '<div class="combat-save-row"><button type="button" class="button button-primary" data-save-instance="' + esc(instance.id) + '">' + tr(language, "save") + '</button></div></div>';
+          details = '<div class="combat-expanded"><div class="combat-detail-grid"><section><h3>' + tr(language, "resources") + '</h3><div class="combat-resources">' + resources + '</div></section><section><h3>' + tr(language, "abilities") + '</h3><div class="combat-abilities">' + abilities + '</div></section></div>' + (attributes ? '<section class="combat-attribute-section"><h3>' + tr(language, "attributes") + '</h3>' + attributes + '</section>' : '') + '<div class="combat-save-row"><button type="button" class="button button-primary" data-save-instance="' + esc(instance.id) + '">' + tr(language, "save") + '</button></div></div>';
         }
         return '<article class="combat-creature ' + (isExpanded ? "is-expanded" : "") + '" data-preset="' + esc(creature.sheetPreset || "codex") + '"><button type="button" class="combat-creature-head" data-toggle-instance="' + esc(instance.id) + '"><span class="combat-index">' + (index + 1) + '</span><span class="combat-creature-copy"><strong>' + esc(creature.name) + '</strong>' + compact + '</span><span class="combat-expand-label">' + (isExpanded ? tr(language, "collapse") : tr(language, "expand")) + '</span></button>' + details + '</article>';
       }).join("") : '<div class="combat-empty-roster">' + tr(language, "noInstances") + '</div>';
@@ -212,7 +209,6 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
           const row = button.closest(".combat-creature");
           if (!row) return;
           const controls = Array.from(row.querySelectorAll<HTMLInputElement>("[data-combat-resource]"));
-          const phase = row.querySelector<HTMLSelectElement>("[data-combat-phase]");
           void mutateInstance(instanceId, function (instance, creature) {
             if (!instance.resourceState) instance.resourceState = {};
             controls.forEach(function (input) {
@@ -225,7 +221,6 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
               else if (field === "enabled") state.enabled = input.checked;
               instance.resourceState[resource.id] = state;
             });
-            if (phase) instance.phaseId = phase.value;
           });
         });
       });

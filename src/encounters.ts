@@ -2,6 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { rollDice, formatDiceRoll } from "./dice";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, damageTypeLabel, type DamageDefenseProfile } from "./rules";
+import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, advanceRoundState, evaluateCalculatedValue, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
 
 export type CreatureRecord = {
   id: string;
@@ -13,9 +14,9 @@ export type CreatureRecord = {
   element?: "blood" | "death" | "knowledge" | "energy" | "custom";
   sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
-  resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean }>;
-  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number }>;
-  phases?: Array<{ id: string; name: string; description: string; attributes?: Array<{ id:string; label:string; value:string }>; resources?: Array<{ id:string; name:string; kind:"bar"|"number"|"text"|"toggle"|"list"|"clock"; current:number; maximum:number; value:string; enabled:boolean; isHealth?:boolean }>; abilities?: Array<{ id:string; name:string; description:string; mode?:"info"|"resource"|"roll"|"effect"; resourceId?:string; cost?:number; rollFormula?:string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number }> }>;
+  resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean; formula?:string; options?:string[]; roundDecrement?:number; diceSides?:number }>;
+  abilities: Array<{ id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?: "sum" | "individual"; rollBonus?: number; effectTarget?: "resource" | "temporaryHp" | "damageReduction" | "condition"; effectResourceId?: string; effectOperation?: "add" | "set" | "toggle"; effectValue?: number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all" }>;
+  conditions: ConditionDefinition[];
   appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string };
   damageReduction?: { enabled?: boolean; value?: number };
   damageDefense?: DamageDefenseProfile;
@@ -24,9 +25,9 @@ export type CreatureRecord = {
 
 type Language = "pt" | "es" | "en";
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number; damageReduction?: number };
+type EncounterInstance = { id: string; tokenId?: string; resourceState: Record<string, ResourceState>; abilityUses: Record<string, number>; activeConditions: ActiveCondition[]; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; templateId: string; template: CreatureRecord; quantity: number; instances: EncounterInstance[] };
-type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; createdAt: number; entries: EncounterEntry[] };
+type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; createdAt: number; round: number; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
 
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
@@ -56,7 +57,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"O gerenciamento de encontros está disponível apenas para o Mestre.",
     sceneError:"Abra uma cena do Owlbear para preparar e gerenciar encontros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCONTRO", instanceHelp:"Estado exclusivo desta criatura neste encontro.",
-    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase atual", activatePhase:"Ativar fase", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", current:"Atual", maximum:"Máximo",
+    resources:"Recursos em jogo", attributes:"Atributos", abilities:"Habilidades", conditions:"Condições", activeConditions:"Condições ativas", noneConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover", durationRounds:"Duração (rodadas)", stacking:"Acúmulo", round:"Rodada", nextRound:"Avançar rodada", advancedRound:"Rodada {round} iniciada", expiredConditions:"Condições expiradas", countdownsTicked:"Contadores avançaram", autoActions:"Ações automáticas", roundsShort:"rod.", noStateOptions:"Sem opções de estado", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.", effectCondition:"Aplicar condição", roundStart:"Início da rodada", roundEnd:"Fim da rodada", blood:"Sangue", death:"Morte", knowledge:"Conhecimento", energy:"Energia", custom:"Customizável", current:"Atual", maximum:"Máximo",
     defense:"Defesa", damageReduction:"Redução de dano", temporaryHp:"Vida temporária", useAbility:"Executar", unlink:"Desvincular ficha", unlinkConfirm:"Desvincular a ficha deste token?",
     on:"Ligado", off:"Desligado", saveState:"Salvar estado", saved:"Estado da criatura salvo.",
     stateError:"Não foi possível salvar o estado desta instância.", close:"Fechar ficha",
@@ -88,7 +89,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"La gestión de encuentros está disponible solo para el Director.",
     sceneError:"Abre una escena de Owlbear para preparar y gestionar encuentros.",
     instanceSheet:"FICHA INDIVIDUAL · ENCUENTRO", instanceHelp:"Estado exclusivo de esta criatura en este encuentro.",
-    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", phaseLabel:"Fase actual", activatePhase:"Activar fase", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", current:"Actual", maximum:"Máximo",
+    resources:"Recursos en juego", attributes:"Atributos", abilities:"Habilidades", conditions:"Condiciones", activeConditions:"Condiciones activas", noneConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar", durationRounds:"Duración (rondas)", stacking:"Acumulación", round:"Ronda", nextRound:"Avanzar ronda", advancedRound:"Ronda {round} iniciada", expiredConditions:"Condiciones expiradas", countdownsTicked:"Contadores avanzaron", autoActions:"Acciones automáticas", roundsShort:"rondas", noStateOptions:"Sin opciones de estado", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.", effectCondition:"Aplicar condición", roundStart:"Inicio de ronda", roundEnd:"Fin de ronda", blood:"Sangre", death:"Muerte", knowledge:"Conocimiento", energy:"Energía", custom:"Personalizable", current:"Actual", maximum:"Máximo",
     on:"Activado", off:"Desactivado", saveState:"Guardar estado", saved:"Estado de la criatura guardado.",
     stateError:"No se pudo guardar el estado de esta instancia.", close:"Cerrar ficha",
     missingInstance:"Esta instancia ya no existe en este encuentro. Abre de nuevo la gestión para actualizar los datos.",
@@ -119,7 +120,7 @@ const words: Record<Language, Record<string, string>> = {
     gmOnly:"Encounter management is available to the Game Master only.",
     sceneError:"Open an Owlbear scene to prepare and manage encounters.",
     instanceSheet:"INDIVIDUAL SHEET · ENCOUNTER", instanceHelp:"State belonging only to this creature in this encounter.",
-    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", phaseLabel:"Current phase", activatePhase:"Activate phase", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", current:"Current", maximum:"Maximum",
+    resources:"In-game resources", attributes:"Attributes", abilities:"Abilities", conditions:"Conditions", activeConditions:"Active conditions", noneConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove", durationRounds:"Duration (rounds)", stacking:"Stacking", round:"Round", nextRound:"Advance round", advancedRound:"Round {round} started", expiredConditions:"Expired conditions", countdownsTicked:"Countdowns ticked", autoActions:"Automatic actions", roundsShort:"rnd.", noStateOptions:"No state options", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.", effectCondition:"Apply condition", roundStart:"Round start", roundEnd:"Round end", blood:"Blood", death:"Death", knowledge:"Knowledge", energy:"Energy", custom:"Customizable", current:"Current", maximum:"Maximum",
     on:"On", off:"Off", saveState:"Save state", saved:"Creature state saved.",
     stateError:"Could not save this instance state.", close:"Close sheet",
     missingInstance:"This instance no longer exists in this encounter. Reopen the manager to refresh the data.",
@@ -144,23 +145,34 @@ function clone<T>(value: T): T {
 function asObject(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
 }
+function normalizeCreatureSnapshot(value: unknown): CreatureRecord | null {
+  const row = asObject(value);
+  if (typeof row.id !== "string" || typeof row.name !== "string") return null;
+  const phases = Array.isArray(row.phases) ? row.phases.map(asObject) : [];
+  const unique = <T extends { id: string }>(items: T[]): T[] => Array.from(new Map(items.map((item) => [item.id, item])).values());
+  const attributes = unique((Array.isArray(row.attributes) ? row.attributes : []).concat(phases.flatMap((phase) => Array.isArray(phase.attributes) ? phase.attributes : [])) as Array<{ id:string; label:string; value:string }>);
+  const resources = unique((Array.isArray(row.resources) ? row.resources : []).concat(phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : [])) as CreatureRecord["resources"]);
+  const abilities = unique((Array.isArray(row.abilities) ? row.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as CreatureRecord["abilities"]);
+  return Object.assign({}, row, {
+    attributes, resources, abilities,
+    conditions:Array.isArray(row.conditions) ? row.conditions : [],
+    damageDefense:normalizeDamageDefense(row.damageDefense)
+  }) as unknown as CreatureRecord;
+}
 function initialResources(creature: CreatureRecord): Record<string, ResourceState> {
   const state: Record<string, ResourceState> = {};
-  const resources = creature.resources.concat((creature.phases || []).flatMap(function (phase) { return phase.resources || []; }));
-  resources.forEach(function (resource) {
-    state[resource.id] = {
-      current: resource.current,
-      maximum: resource.maximum,
-      value: resource.value,
-      enabled: resource.enabled
-    };
+  (creature.resources || []).forEach(function (resource) {
+    state[resource.id] = { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
   });
   return state;
 }
 function freshInstances(entry: EncounterEntry, quantity: number): EncounterInstance[] {
   const result: EncounterInstance[] = [];
   for (let i = 0; i < quantity; i += 1) {
-    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id, temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0) || 0) });
+    result.push({
+      id:id(), resourceState:initialResources(entry.template), abilityUses:{}, activeConditions:[],
+      temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0) || 0)
+    });
   }
   return result;
 }
@@ -174,40 +186,41 @@ function normalizeSceneData(raw: unknown): SceneData {
     const entries: EncounterEntry[] = [];
     entriesRaw.forEach(function (candidate) {
       const data = asObject(candidate);
-      const template = data.template as CreatureRecord | undefined;
-      if (!template || typeof template !== "object" || !Array.isArray(template.resources)) return;
+      const template = normalizeCreatureSnapshot(data.template);
+      if (!template) return;
       const instancesRaw = Array.isArray(data.instances) ? data.instances : [];
       entries.push({
-        id: typeof data.id === "string" ? data.id : id(),
-        templateId: typeof data.templateId === "string" ? data.templateId : template.id,
-        template: clone(template),
-        quantity: typeof data.quantity === "number" ? Math.max(0, data.quantity) : instancesRaw.length,
-        instances: instancesRaw.map(function (instanceValue) {
+        id:typeof data.id === "string" ? data.id : id(),
+        templateId:typeof data.templateId === "string" ? data.templateId : template.id,
+        template:clone(template),
+        quantity:typeof data.quantity === "number" ? Math.max(0, data.quantity) : instancesRaw.length,
+        instances:instancesRaw.map(function (instanceValue) {
           const instance = asObject(instanceValue);
           return {
-            id: typeof instance.id === "string" ? instance.id : id(),
-            tokenId: typeof instance.tokenId === "string" ? instance.tokenId : undefined,
-            resourceState: asObject(instance.resourceState) as Record<string, ResourceState>,
-            abilityUses: asObject(instance.abilityUses) as Record<string, number>,
-            temporaryHp: typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
-            damageReduction: typeof instance.damageReduction === "number" ? Math.max(0, instance.damageReduction) : Math.max(0, Number(template.damageReduction?.enabled ? template.damageReduction.value : 0) || 0),
-            phaseId: typeof instance.phaseId === "string" ? instance.phaseId : undefined
+            id:typeof instance.id === "string" ? instance.id : id(),
+            tokenId:typeof instance.tokenId === "string" ? instance.tokenId : undefined,
+            resourceState:asObject(instance.resourceState) as Record<string, ResourceState>,
+            abilityUses:asObject(instance.abilityUses) as Record<string, number>,
+            activeConditions:normalizeActiveConditions(instance.activeConditions),
+            temporaryHp:typeof instance.temporaryHp === "number" ? Math.max(0, instance.temporaryHp) : 0,
+            damageReduction:typeof instance.damageReduction === "number" ? Math.max(0, instance.damageReduction) : Math.max(0, Number(template.damageReduction?.enabled ? template.damageReduction.value : 0) || 0)
           };
         })
       });
     });
     if (typeof entry.id === "string" && typeof entry.name === "string") {
       encounters.push({
-        id: entry.id,
-        name: entry.name,
-        status: entry.status === "active" || entry.status === "paused" ? entry.status : "prepared",
-        createdAt: typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
+        id:entry.id,
+        name:entry.name,
+        status:entry.status === "active" || entry.status === "paused" ? entry.status : "prepared",
+        createdAt:typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
+        round:Math.max(1, Math.floor(Number(entry.round) || 1)),
         entries
       });
     }
   });
   const active = typeof object.activeEncounterId === "string" ? object.activeEncounterId : null;
-  return { schemaVersion: 1, activeEncounterId: active, encounters };
+  return { schemaVersion:1, activeEncounterId:active, encounters };
 }
 async function readSceneData(): Promise<SceneData> {
   const metadata = await OBR.scene.getMetadata();
@@ -296,9 +309,7 @@ export async function renderEncounterManager(
       let applied = 0;
       targetEncounter.entries.forEach(function (entry) {
         entry.instances.forEach(function (instance) {
-          const activePhase = (entry.template.phases || []).find(function (phase) { return phase.id === instance.phaseId; });
-          const phaseResources = activePhase?.resources || [];
-          const allResources = phaseResources.concat(entry.template.resources || []);
+          const allResources = entry.template.resources || [];
           const health = allResources.find(function (resource) { return resource.isHealth && resource.kind === "bar"; })
             || allResources.find(function (resource) { return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim()); })
             || allResources.find(function (resource) { return resource.kind === "bar"; });
@@ -364,14 +375,28 @@ export async function renderEncounterManager(
         const instances = entry.instances.map(function (instance, index) {
           const linkedState = instance.tokenId ? '<span class="instance-link-state is-linked">' + tr(language, "linked") + ' · ' + escapeHtml(instance.tokenId.slice(-6)) + '</span><button type="button" class="instance-action" data-unlink-instance="' + escapeHtml(instance.id) + '">× ' + tr(language, "unbind") + '</button>'
             : '<span class="instance-link-state">' + tr(language, "noToken") + '</span><button type="button" class="instance-action" data-link-instance="' + escapeHtml(instance.id) + '">' + tr(language, "bind") + '</button>';
-          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
+          const activeConditions = (instance.activeConditions || []).map(function (condition) {
+            return '<span class="condition-chip"><i>' + escapeHtml(condition.icon) + '</i>' + escapeHtml(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr(language, "roundsShort") : '') + (isActive ? '<button type="button" data-remove-enc-condition="' + escapeHtml(instance.id) + '" data-active-condition="' + escapeHtml(condition.id) + '">×</button>' : '') + '</span>';
+          }).join("");
+          const manualAbilities = (entry.template.abilities || []).filter(function (ability) { return ability.mode && ability.mode !== "info" && (ability.trigger || "manual") === "manual"; }).map(function (ability) {
+            return '<button type="button" class="instance-action encounter-ability-action" data-use-encounter-ability="' + escapeHtml(ability.id) + '" data-instance-id="' + escapeHtml(instance.id) + '">' + escapeHtml(ability.name) + '</button>';
+          }).join("");
+          const conditionOptions = (entry.template.conditions || []).map(function (condition) { return '<option value="' + escapeHtml(condition.id) + '">' + escapeHtml(condition.icon + " " + condition.name) + '</option>'; }).join("");
+          const conditionControls = isActive && conditionOptions
+            ? '<div class="encounter-instance-condition-add"><select data-condition-choice="' + escapeHtml(instance.id) + '">' + conditionOptions + '</select><button type="button" class="instance-action" data-apply-enc-condition="' + escapeHtml(instance.id) + '">' + tr(language, "applyCondition") + '</button></div>'
+            : "";
+          const actionControls = isActive && (manualAbilities || conditionControls)
+            ? '<div class="encounter-instance-rule-actions">' + manualAbilities + conditionControls + '</div>'
+            : "";
+          const conditionLine = activeConditions ? '<div class="encounter-instance-conditions">' + activeConditions + '</div>' : "";
+          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + conditionLine + actionControls + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
         }).join("");
         const emptyEntry = entry.instances.length === 0
           ? '<div class="entry-regenerate"><span>0 / ' + entry.quantity + ' ' + tr(language, "count") + '</span><button type="button" class="instance-action" data-regenerate="' + escapeHtml(entry.id) + '">' + tr(language, "generate") + '</button></div>'
           : '<div class="entry-instance-list">' + instances + '</div>';
         const entryTheme = elementTheme(entry.template.element, entry.template.sheetPreset);
-         const entryStyle = entryTheme === "custom" ? ' style="' + sheetAppearanceVariables(entry.template.appearance, true) + '"' : "";
-         return '<section class="encounter-creature-entry element-' + entryTheme + '"' + entryStyle + '><header><span class="entry-sigil"><span>' + escapeHtml((entry.template.name[0] || "•").toUpperCase()) + '</span></span><div class="encounter-entry-title"><h4>' + escapeHtml(entry.template.name) + '</h4><p>' + escapeHtml([entry.template.system, entry.template.category].filter(Boolean).join(" · ")) + '</p><small>' + entry.instances.length + ' / ' + entry.quantity + ' · ' + linked + ' ' + tr(language, "linked").toLowerCase() + '</small></div></header>' + emptyEntry + '</section>';
+        const entryStyle = entryTheme === "custom" ? ' style="' + sheetAppearanceVariables(entry.template.appearance, true) + '"' : "";
+        return '<section class="encounter-creature-entry element-' + entryTheme + '"' + entryStyle + '><header><span class="entry-sigil"><span>' + escapeHtml((entry.template.name[0] || "•").toUpperCase()) + '</span></span><div class="encounter-entry-title"><h4>' + escapeHtml(entry.template.name) + '</h4><p>' + escapeHtml([entry.template.system, entry.template.category].filter(Boolean).join(" · ")) + '</p><small>' + entry.instances.length + ' / ' + entry.quantity + ' · ' + linked + ' ' + tr(language, "linked").toLowerCase() + '</small></div></header>' + emptyEntry + '</section>';
       }).join("") : '<div class="encounter-list-empty">' + tr(language, "noEntries") + '</div>';
 
       const creatureOptions = creatures.map(function (creature) {
@@ -383,7 +408,10 @@ export async function renderEncounterManager(
       const activeActions = isActive
         ? '<button class="button button-danger" id="enc-end" type="button">' + tr(language, "end") + '</button>'
         : '<button class="button button-primary" id="enc-activate" type="button">' + tr(language, "activate") + '</button>';
-      detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' +
+      const roundControls = isActive
+        ? '<section class="encounter-round-control"><div><span>' + tr(language, "round") + '</span><strong>' + current.round + '</strong></div><button type="button" class="button button-primary" id="enc-next-round">' + tr(language, "nextRound") + '</button></section>'
+        : '<p class="encounter-round-read">' + tr(language, "round") + ' ' + current.round + '</p>';
+      detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' + roundControls +
         (isActive ? '<section class="encounter-batch-damage"><div class="encounter-batch-copy"><h3>' + tr(language, "batchDamage") + '</h3><p>' + tr(language, "batchDamageHelp") + '</p></div><div class="encounter-batch-controls"><label><span>' + tr(language, "damageAmount") + '</span><input id="enc-batch-damage-value" type="number" min="1" step="1" value="1"/></label><label><span>' + tr(language, "damageType") + '</span><select id="enc-batch-damage-type">' + damageTypeOptions(language) + '</select></label><button class="button button-danger" id="enc-batch-damage" type="button">' + tr(language, "applyDamage") + '</button></div></section>' : '') +
         '<section class="encounter-add-section"><h3>' + tr(language, "addCreature") + '</h3><div class="encounter-add-row">' + selectControl + '<label class="quantity-control"><span>' + tr(language, "quantity") + '</span><input id="enc-quantity" type="number" min="1" max="40" value="1"/></label><button class="button button-primary" id="enc-add" type="button">' + tr(language, "add") + '</button></div>' +
         '<div class="encounter-token-add"><p>' + tr(language, "tokenHelp") + '</p><button class="button button-quiet" id="enc-add-token" type="button">' + tr(language, "addToken") + '</button></div></section>' +
@@ -409,7 +437,7 @@ export async function renderEncounterManager(
       const name = document.querySelector<HTMLInputElement>("#enc-name")?.value.trim() || "";
       if (!name) return;
       void persist(function (draft) {
-        const created: Encounter = { id:id(), name, status:"prepared", createdAt:Date.now(), entries:[] };
+        const created: Encounter = { id:id(), name, status:"prepared", createdAt:Date.now(), round:1, entries:[] };
         draft.encounters.unshift(created);
         selectedId = created.id;
       }).then(function () { document.querySelector<HTMLDialogElement>("#enc-create-dialog")?.close(); });
@@ -499,6 +527,101 @@ export async function renderEncounterManager(
       const creature = creatures.find(function (item) { return item.id === creatureId; });
       if (!creature) return;
       void addSelectedTokenToEncounter(current.id, creature, paint, function (message) { notice = message; paint(); }, language);
+    });
+
+    document.querySelector<HTMLButtonElement>("#enc-next-round")?.addEventListener("click", function () {
+      if (!current) return;
+      void (async function () {
+        try {
+          const latest = await readSceneData();
+          const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+          if (!target || latest.activeEncounterId !== target.id || target.status !== "active") return;
+          const result = advanceRoundState(target);
+          await writeSceneData(latest);
+          data = latest;
+          notice = tr(language, "advancedRound").replace("{round}", String(result.round));
+          const details = [
+            result.expired.length ? tr(language, "expiredConditions") + ": " + result.expired.join(", ") : "",
+            result.ticked.length ? tr(language, "countdownsTicked") + ": " + result.ticked.join(", ") : "",
+            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : ""
+          ].filter(Boolean);
+          if (details.length) notice += " · " + details.join(" · ");
+          paint();
+        } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+      })();
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-use-encounter-ability]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!current) return;
+        void (async function () {
+          try {
+            const latest = await readSceneData();
+            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
+            let resultMessage = "";
+            target.entries.forEach(function (entry) {
+              const instance = entry.instances.find(function (item) { return item.id === button.dataset.instanceId; });
+              const ability = entry.template.abilities.find(function (item) { return item.id === button.dataset.useEncounterAbility; });
+              if (instance && ability) {
+                const result = executeAbility(ability, entry.template, instance, target.round);
+                resultMessage = result.message;
+              }
+            });
+            if (!resultMessage) return;
+            await writeSceneData(latest);
+            data = latest;
+            notice = resultMessage;
+            paint();
+          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+        })();
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-apply-enc-condition]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!current) return;
+        void (async function () {
+          try {
+            const latest = await readSceneData();
+            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
+            let appliedMessage = "";
+            target.entries.forEach(function (entry) {
+              const instance = entry.instances.find(function (item) { return item.id === button.dataset.applyEncCondition; });
+              const selected = document.querySelector<HTMLSelectElement>('[data-condition-choice="' + button.dataset.applyEncCondition + '"]')?.value || "";
+              const definition = entry.template.conditions.find(function (condition) { return condition.id === selected; });
+              if (instance && definition) appliedMessage = applyCondition(instance, definition, target.round).message;
+            });
+            if (!appliedMessage) return;
+            await writeSceneData(latest);
+            data = latest;
+            notice = appliedMessage;
+            paint();
+          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+        })();
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-remove-enc-condition]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!current) return;
+        void (async function () {
+          try {
+            const latest = await readSceneData();
+            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
+            target.entries.forEach(function (entry) {
+              entry.instances.forEach(function (instance) {
+                if (instance.id === button.dataset.removeEncCondition) removeCondition(instance, button.dataset.activeCondition || "");
+              });
+            });
+            await writeSceneData(latest);
+            data = latest;
+            paint();
+          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+        })();
+      });
     });
 
     document.querySelector("#enc-batch-damage")?.addEventListener("click", function () {
@@ -648,7 +771,7 @@ export async function renderEncounterManager(
 
       const entry: EncounterEntry = {
         id:id(), templateId:creature.id, template:clone(creature), quantity:1,
-        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{}, phaseId:creature.phases?.[0]?.id }]
+        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{}, activeConditions:[] }]
       };
       const instanceId = entry.instances[0].id;
       const latest = await readSceneData();
@@ -690,10 +813,12 @@ export async function renderEncounterInstancePage(
 
     const data = await readSceneData();
     const encounter = data.encounters.find(function (item) { return item.id === binding.encounterId; });
-    const entry = encounter?.entries.find(function (candidate) {
-      return candidate.instances.some(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
+    let entry: EncounterEntry | undefined;
+    let instance: EncounterInstance | undefined;
+    encounter?.entries.forEach(function (candidate) {
+      const match = candidate.instances.find(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
+      if (match) { entry = candidate; instance = match; }
     });
-    const instance = entry?.instances.find(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
     if (!encounter || !entry || !instance) {
       app.innerHTML = '<main class="instance-shell"><p class="instance-error">' + tr(language, "missingInstance") + '</p></main>';
       return true;
@@ -701,23 +826,38 @@ export async function renderEncounterInstancePage(
 
     const editable = await OBR.player.getRole() === "GM";
     const creature = entry.template;
-    const activePhase = (creature.phases || []).find(function (phase) { return phase.id === instance.phaseId; }) || (creature.phases || [])[0];
-    const resources = (creature.resources || []).concat(activePhase?.resources || []);
-    const attributesData = (creature.attributes || []).concat(activePhase?.attributes || []);
-    const abilitiesData = (creature.abilities || []).concat(activePhase?.abilities || []);
-    const phaseMarkup = (creature.phases || []).length ? '<section class="sheet-section phase-current"><label class="field-label">' + tr(language, "phaseLabel") + (editable ? '<select id="enc-phase">' + (creature.phases || []).map(function (phase) { return '<option value="' + escapeHtml(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + escapeHtml(phase.name) + '</option>'; }).join("") + '</select><button type="button" class="button button-primary phase-activate" id="enc-activate-phase">' + tr(language, "activatePhase") + '</button>' : '<strong>' + escapeHtml(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + escapeHtml(activePhase.description) + '</p>' : "") + '</section>' : "";
+    const resources = creature.resources || [];
+    const attributesData = creature.attributes || [];
+    const abilitiesData = creature.abilities || [];
+    instance.activeConditions = normalizeActiveConditions(instance.activeConditions);
+    instance.abilityUses = instance.abilityUses || {};
     let resourceMarkup = "";
     if (!resources.length) resourceMarkup = '<p class="collection-empty">' + tr(language, "noneResources") + '</p>';
     resources.forEach(function (resource) {
-      const state = instance.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+      const state = instance!.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
+      const counted = ["bar","clock","charges","countdown","dicePool"].includes(resource.kind);
+      const calculated = resource.kind === "calculated" ? evaluateCalculatedValue(resource.formula || "", resources, instance!.resourceState, attributesData) : null;
+      let preview = '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>';
       let control = "";
-      if (!editable) {
-        const display = resource.kind === "bar" || resource.kind === "clock" ? state.current + " / " + state.maximum :
-          resource.kind === "number" ? state.value || "—" :
-          resource.kind === "toggle" ? (state.enabled ? tr(language, "on") : tr(language, "off")) : state.value || "—";
-        control = resource.kind === "list" ? '<div class="instance-list-read">' + escapeHtml(state.value).split(/\r?\n/).filter(Boolean).map(function (line) { return '<span>' + line + '</span>'; }).join("") + '</div>' : '<div class="instance-read-value">' + escapeHtml(display) + '</div>';
-      } else if (resource.kind === "bar" || resource.kind === "clock") {
-        control = '<div class="instance-bar-controls"><label><span>' + tr(language, "current") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr(language, "maximum") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>';
+      if (resource.kind === "bar") preview = barMarkup(resource.name, state.current, state.maximum);
+      else if (resource.kind === "clock") preview = clockMarkup(resource.name, state.current, state.maximum);
+      else if (resource.kind === "charges" || resource.kind === "countdown" || resource.kind === "dicePool") preview = '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong><span>' + state.current + ' / ' + state.maximum + (resource.kind === "dicePool" ? ' · d' + (resource.diceSides || 6) : '') + '</span></div>';
+      else if (resource.kind === "calculated") preview = '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong><span class="calculated-value">' + (calculated === null ? "—" : String(calculated)) + '</span></div>';
+      else preview = '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>';
+
+      if (resource.kind === "state") {
+        const options = (resource.options || []).map(function (option) { return '<option value="' + escapeHtml(option) + '" ' + (state.value === option ? "selected" : "") + '>' + escapeHtml(option) + '</option>'; }).join("");
+        control = editable
+          ? '<select class="instance-text-control" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="value">' + options + '</select>'
+          : '<div class="instance-read-value">' + escapeHtml(state.value || "—") + '</div>';
+      } else if (counted) {
+        control = editable ? '<div class="instance-bar-controls"><label><span>' + tr(language, "current") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr(language, "maximum") + '</span><input type="number" min="0" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>' : '<div class="instance-read-value">' + state.current + ' / ' + state.maximum + '</div>';
+        if (editable && resource.kind === "dicePool") control += '<button type="button" class="button button-quiet dice-pool-roll" data-enc-dice-pool="' + escapeHtml(resource.id) + '">' + tr(language, "rollOneDie") + ' · d' + (resource.diceSides || 6) + '</button><output data-enc-dice-output="' + escapeHtml(resource.id) + '"></output>';
+      } else if (resource.kind === "calculated") {
+        control = '<small class="field-help"> ' + tr(language, "calculated") + '</small>';
+      } else if (!editable) {
+        const display = resource.kind === "number" ? state.value || "—" : resource.kind === "toggle" ? (state.enabled ? tr(language, "on") : tr(language, "off")) : state.value || "—";
+        control = resource.kind === "list" ? '<div class="instance-list-read">' + escapeHtml(state.value).split(/\r?\n/).filter(Boolean).map(function (line) { return '<span>' + escapeHtml(line) + '</span>'; }).join("") + '</div>' : '<div class="instance-read-value">' + escapeHtml(display) + '</div>';
       } else if (resource.kind === "toggle") {
         control = '<label class="instance-toggle"><input type="checkbox" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="enabled" ' + (state.enabled ? "checked" : "") + '/><span>' + (state.enabled ? tr(language, "on") : tr(language, "off")) + '</span></label>';
       } else if (resource.kind === "list") {
@@ -725,19 +865,25 @@ export async function renderEncounterInstancePage(
       } else {
         control = '<input class="instance-text-control" type="' + (resource.kind === "number" ? "number" : "text") + '" data-enc-resource="' + escapeHtml(resource.id) + '" data-field="value" value="' + escapeHtml(state.value) + '"/>';
       }
-      const preview = resource.kind === "bar" ? barMarkup(resource.name, state.current, state.maximum) : resource.kind === "clock" ? clockMarkup(resource.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + escapeHtml(resource.name) + '</strong></div>';
-      resourceMarkup += '<div class="instance-resource' + (resource.kind === "bar" || resource.kind === "clock" ? " is-bar" : "") + '">' + preview + control + '</div>';
+      resourceMarkup += '<div class="instance-resource' + (counted ? " is-bar" : "") + '">' + preview + control + '</div>';
     });
+
+    const activeConditions = (instance.activeConditions || []).map(function (condition) {
+      return '<span class="condition-chip"><i>' + escapeHtml(condition.icon) + '</i>' + escapeHtml(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr(language, "roundsShort") : '') + (editable ? '<button type="button" data-enc-remove-condition="' + escapeHtml(condition.id) + '">×</button>' : '') + '</span>';
+    }).join("");
+    const conditionSelect = (creature.conditions || []).map(function (condition) { return '<option value="' + escapeHtml(condition.id) + '">' + escapeHtml(condition.icon + " " + condition.name) + '</option>'; }).join("");
+    const conditions = '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "activeConditions") + '</h3></div>' + (activeConditions ? '<div class="condition-chip-list">' + activeConditions + '</div>' : '<p class="collection-empty">' + tr(language, "noneConditions") + '</p>') + (editable && conditionSelect ? '<div class="instance-condition-actions"><select id="enc-condition-choice">' + conditionSelect + '</select><button type="button" class="button button-quiet" id="enc-condition-apply">' + tr(language, "applyCondition") + '</button></div>' : '') + '</section>';
 
     const attributes = attributesData.length
       ? '<div class="attribute-grid">' + attributesData.map(function (attribute) { return '<div class="attribute-item"><span>' + escapeHtml(attribute.label) + '</span><strong>' + escapeHtml(attribute.value) + '</strong></div>'; }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAttributes") + '</p>';
     const abilities = abilitiesData.length
       ? '<div class="sheet-ability-list">' + abilitiesData.map(function (ability) {
-          const action = editable && (ability.mode === "resource" || ability.mode === "roll" || ability.mode === "effect")
-            ? '<button type="button" class="ability-action-button" data-enc-ability="' + escapeHtml(ability.id) + '">' + tr(language, "useAbility") + '</button>' + (ability.mode === "roll" ? '<output class="ability-roll-result" data-enc-roll-output="' + escapeHtml(ability.id) + '"></output>' : "")
-            : "";
-          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + '</article>';
+          const trigger = ability.trigger || "manual";
+          const action = editable && ability.mode && ability.mode !== "info" && trigger === "manual"
+            ? '<button type="button" class="ability-action-button" data-enc-ability="' + escapeHtml(ability.id) + '">' + tr(language, "useAbility") + '</button>' : "";
+          const triggerNote = trigger !== "manual" ? '<small class="field-help">' + tr(language, trigger === "roundStart" ? "roundStart" : "roundEnd") + '</small>' : "";
+          return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + triggerNote + '<output class="instance-action-output" data-enc-action-output="' + escapeHtml(ability.id) + '"></output></article>';
         }).join("") + '</div>'
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
@@ -745,36 +891,51 @@ export async function renderEncounterInstancePage(
     const damageReduction = Math.max(0, Number(instance.damageReduction ?? (creature.damageReduction?.enabled ? creature.damageReduction.value : 0)) || 0);
     const temporaryHp = Math.max(0, Number(instance.temporaryHp) || 0);
     const defenses = normalizeDamageDefense(creature.damageDefense);
-     const defenseTraits = [
-       defenses.resistances.length ? '<div class="damage-defense-row is-resistance"><strong>' + tr(language, "resistances") + '</strong><span>' + defenses.resistances.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : "",
-       defenses.vulnerabilities.length ? '<div class="damage-defense-row is-vulnerability"><strong>' + tr(language, "vulnerabilities") + '</strong><span>' + defenses.vulnerabilities.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : "",
-       defenses.immunities.length ? '<div class="damage-defense-row is-immunity"><strong>' + tr(language, "immunities") + '</strong><span>' + defenses.immunities.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : ""
-     ].join("");
-     const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div>' + (defenseTraits ? '<div class="damage-defense-summary">' + defenseTraits + '</div>' : "") + '</section>';
+    const defenseTraits = [
+      defenses.resistances.length ? '<div class="damage-defense-row is-resistance"><strong>' + tr(language, "resistances") + '</strong><span>' + defenses.resistances.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : "",
+      defenses.vulnerabilities.length ? '<div class="damage-defense-row is-vulnerability"><strong>' + tr(language, "vulnerabilities") + '</strong><span>' + defenses.vulnerabilities.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : "",
+      defenses.immunities.length ? '<div class="damage-defense-row is-immunity"><strong>' + tr(language, "immunities") + '</strong><span>' + defenses.immunities.map(function (value) { return escapeHtml(damageTypeLabel(value, language)); }).join(", ") + '</span></div>' : ""
+    ].join("");
+    const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div>' + (defenseTraits ? '<div class="damage-defense-summary">' + defenseTraits + '</div>' : "") + '</section>';
     const appearanceStyle = 'style="' + sheetAppearanceVariables(creature.appearance, element === "custom") + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
-    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header" data-glyph="' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + '">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header" data-glyph="' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + '">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + ' · ' + tr(language, "round") + ' ' + encounter.round + '</p></div></header>' + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + conditions + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
-    document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
-      input.addEventListener("change", function () { const label = input.closest(".instance-toggle")?.querySelector("span"); if (label) label.textContent = input.checked ? tr(language, "on") : tr(language, "off"); });
-    });
     if (editable) {
-      const saveEncounterState = async function (inputActivation: boolean): Promise<void> {
-      try {
+      const syncEncounterField = function (input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): void {
+        const id = input.dataset.encResource || "";
+        const resource = resources.find(function (item) { return item.id === id; });
+        if (resource) {
+          const state = Object.assign({}, instance!.resourceState[id] || { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) });
+          const field = input.dataset.field || "";
+          if (field === "current" || field === "maximum") state[field] = Math.max(0, Number(input.value) || 0);
+          else if (field === "value") state.value = input.value;
+          else if (field === "enabled") state.enabled = (input as HTMLInputElement).checked;
+          instance!.resourceState[id] = state;
+        }
+      };
+      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-enc-resource]").forEach(function (input) {
+        input.addEventListener("input", function () { syncEncounterField(input); });
+        input.addEventListener("change", function () { syncEncounterField(input); });
+      });
+      document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.addEventListener("input", function (input) { instance!.temporaryHp = Math.max(0, Number((input.currentTarget as HTMLInputElement).value) || 0); });
+      document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.addEventListener("input", function (input) { instance!.damageReduction = Math.max(0, Number((input.currentTarget as HTMLInputElement).value) || 0); });
+      const saveEncounterState = async function (showNotice = true, readForm = true): Promise<void> {
         const latest = await readSceneData();
-        const targetEncounter = latest.encounters.find(function (item) { return item.id === binding.encounterId; });
+        let targetEntry: EncounterEntry | undefined;
         let targetInstance: EncounterInstance | undefined;
-        targetEncounter?.entries.forEach(function (candidate) {
-          const match = candidate.instances.find(function (v) { return v.id === binding.instanceId; });
-          if (match) targetInstance = match;
+        const targetEncounter = latest.encounters.find(function (candidate) { return candidate.id === binding.encounterId; });
+        targetEncounter?.entries.forEach(function (candidateEntry) {
+          const match = candidateEntry.instances.find(function (current) { return current.id === binding.instanceId; });
+          if (match) { targetEntry = candidateEntry; targetInstance = match; }
         });
-        if (!targetInstance) { alert(tr(language, "missingInstance")); return; }
-        const next: Record<string, ResourceState> = Object.assign({}, targetInstance.resourceState || {});
+        if (!targetEncounter || !targetEntry || !targetInstance) { alert(tr(language, "missingInstance")); return; }
+        const next: Record<string, ResourceState> = Object.assign({}, targetInstance.resourceState || {}, instance!.resourceState || {});
         resources.forEach(function (resource) {
-          const old = next[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+          const old = next[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
           next[resource.id] = { current:old.current, maximum:old.maximum, value:old.value, enabled:old.enabled };
         });
-        document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-enc-resource]").forEach(function (input) {
+        if (readForm) document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-enc-resource]").forEach(function (input) {
           const resourceId = input.dataset.encResource || "";
           const field = input.dataset.field || "";
           const value = next[resourceId];
@@ -784,98 +945,82 @@ export async function renderEncounterInstancePage(
           else if (field === "enabled") value.enabled = (input as HTMLInputElement).checked;
         });
         targetInstance.resourceState = next;
-        targetInstance.temporaryHp = Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.value) || 0);
-        targetInstance.damageReduction = Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.value) || 0);
-        const phaseId = inputActivation ? (document.querySelector<HTMLSelectElement>("#enc-phase")?.value || targetInstance.phaseId) : targetInstance.phaseId;
-        targetInstance.phaseId = phaseId;
+        targetInstance.activeConditions = instance!.activeConditions;
+        targetInstance.abilityUses = instance!.abilityUses;
+        targetInstance.temporaryHp = readForm ? Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.value) || 0) : Math.max(0, Number(instance!.temporaryHp) || 0);
+        targetInstance.damageReduction = readForm ? Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.value) || 0) : Math.max(0, Number(instance!.damageReduction ?? targetInstance.damageReduction) || 0);
         await writeSceneData(latest);
-        alert(tr(language, "saved"));
-        if (inputActivation) await renderEncounterInstancePage(itemId, language, app);
-      } catch (error) {
-        console.error("Monster Codex: encounter instance save failed.", error);
-        alert(tr(language, "stateError"));
-      }
+        if (showNotice) alert(tr(language, "saved"));
       };
-      document.querySelector<HTMLButtonElement>("#enc-instance-save")?.addEventListener("click", function () { void saveEncounterState(false); });
-      document.querySelector<HTMLButtonElement>("#enc-activate-phase")?.addEventListener("click", function () { void saveEncounterState(true); });
+
+      document.querySelector<HTMLButtonElement>("#enc-instance-save")?.addEventListener("click", function () {
+        void saveEncounterState().then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+      });
       document.querySelector<HTMLButtonElement>("#enc-instance-unlink")?.addEventListener("click", async function () {
         if (!confirm(tr(language, "unlinkConfirm"))) return;
         try {
           const latest = await readSceneData();
           let match: EncounterInstance | undefined;
           latest.encounters.forEach(function (candidate) {
-            candidate.entries.forEach(function (entry) {
-              const foundInstance = entry.instances.find(function (current) { return current.id === binding.instanceId; });
+            candidate.entries.forEach(function (candidateEntry) {
+              const foundInstance = candidateEntry.instances.find(function (current) { return current.id === binding.instanceId; });
               if (foundInstance) match = foundInstance;
             });
           });
           if (!match) return;
           match.tokenId = undefined;
-          await OBR.scene.items.updateItems([token], function (drafts) {
-            drafts.forEach(function (item) { delete item.metadata[INSTANCE_KEY]; });
-          });
+          await OBR.scene.items.updateItems([token], function (drafts) { drafts.forEach(function (item) { delete item.metadata[INSTANCE_KEY]; }); });
           await writeSceneData(latest);
           alert(tr(language, "unbindOk"));
           void OBR.modal.close(EXTENSION_ID + "/instance-sheet");
         } catch (error) { console.error(error); alert(tr(language, "stateError")); }
       });
+
       document.querySelectorAll<HTMLButtonElement>("[data-enc-ability]").forEach(function (button) {
         button.addEventListener("click", function () {
-          const currentPhase = (creature.phases || []).find(function (candidate) { return candidate.id === instance.phaseId; }) || (creature.phases || [])[0];
-          const ability = (creature.abilities || []).concat(currentPhase?.abilities || []).find(function (candidate) { return candidate.id === button.dataset.encAbility; });
+          const ability = creature.abilities.find(function (candidate) { return candidate.id === button.dataset.encAbility; });
           if (!ability) return;
-          if (ability.mode === "roll") {
-            try {
-              const rolled = rollDice(ability.rollFormula || "1d20", Number(ability.rollBonus) || 0);
-              const output = document.querySelector<HTMLOutputElement>('[data-enc-roll-output="' + ability.id + '"]');
-              if (output) output.textContent = formatDiceRoll(rolled, ability.rollOutput || "sum");
-            } catch { alert(tr(language, "rollError")); }
-            return;
-          }
-          void (async function () {
-            try {
-              const latest = await readSceneData();
-              let foundEncounter: Encounter | undefined, foundEntry: EncounterEntry | undefined, foundInstance: EncounterInstance | undefined;
-              latest.encounters.forEach(function (candidateEncounter) {
-                candidateEncounter.entries.forEach(function (candidateEntry) {
-                  const current = candidateEntry.instances.find(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
-                  if (current) { foundEncounter = candidateEncounter; foundEntry = candidateEntry; foundInstance = current; }
-                });
+          const result = executeAbility(ability, creature, instance!, encounter.round);
+          const output = document.querySelector<HTMLOutputElement>('[data-enc-action-output="' + ability.id + '"]');
+          if (!result.ok) { if (output) output.textContent = result.message; else alert(result.message); return; }
+          void saveEncounterState(false, false).then(function () {
+            void renderEncounterInstancePage(itemId, language, app).then(function () {
+              const refreshedOutput = document.querySelector<HTMLOutputElement>('[data-enc-action-output="' + ability.id + '"]');
+              if (refreshedOutput) refreshedOutput.textContent = result.message;
+            });
+          }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+        });
+      });
+      document.querySelector<HTMLButtonElement>("#enc-condition-apply")?.addEventListener("click", function () {
+        const conditionId = document.querySelector<HTMLSelectElement>("#enc-condition-choice")?.value || "";
+        const definition = creature.conditions.find(function (condition) { return condition.id === conditionId; });
+        if (!definition) return;
+        applyCondition(instance!, definition, encounter.round);
+        void saveEncounterState(false, false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-enc-remove-condition]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          if (!removeCondition(instance!, button.dataset.encRemoveCondition || "")) return;
+          void saveEncounterState(false, false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+        });
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-enc-dice-pool]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          const resource = resources.find(function (candidate) { return candidate.id === button.dataset.encDicePool; });
+          if (!resource || resource.kind !== "dicePool") return;
+          const state = instance!.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
+          if (state.current < 1) { alert(tr(language, "dicePoolEmpty")); return; }
+          try {
+            const roll = rollDice("1d" + (resource.diceSides || 6));
+            state.current -= 1;
+            instance!.resourceState[resource.id] = state;
+            void saveEncounterState(false, false).then(function () {
+              void renderEncounterInstancePage(itemId, language, app).then(function () {
+                const output = document.querySelector<HTMLOutputElement>('[data-enc-dice-output="' + resource.id + '"]');
+                if (output) output.textContent = formatDiceRoll(roll, "sum");
               });
-              if (!foundEncounter || !foundEntry || !foundInstance) return;
-              const livePhase = (foundEntry.template.phases || []).find(function (candidate) { return candidate.id === foundInstance!.phaseId; }) || (foundEntry.template.phases || [])[0];
-              const allResources = (foundEntry.template.resources || []).concat(livePhase?.resources || []);
-              const states = foundInstance.resourceState || (foundInstance.resourceState = {});
-              const valueOf = function (resource: CreatureRecord["resources"][number]): ResourceState {
-                return states[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
-              };
-              if (ability.mode === "resource") {
-                const resource = allResources.find(function (candidate) { return candidate.id === ability.resourceId; });
-                if (!resource) return;
-                const state = valueOf(resource), cost = Math.max(0, Number(ability.cost) || 0);
-                if (resource.kind === "bar" || resource.kind === "clock") { if (state.current < cost) return; state.current -= cost; }
-                else { const current = Math.max(0, Number(state.value) || 0); if (current < cost) return; state.value = String(current - cost); }
-                states[resource.id] = state;
-              } else if (ability.mode === "effect") {
-                const amount = Math.max(0, Number(ability.effectValue) || 0);
-                if (ability.effectTarget === "temporaryHp") {
-                  foundInstance.temporaryHp = ability.effectOperation === "set" ? amount : Math.max(0, Number(foundInstance.temporaryHp) || 0) + amount;
-                } else if (ability.effectTarget === "damageReduction") {
-                  foundInstance.damageReduction = ability.effectOperation === "set" ? amount : Math.max(0, Number(foundInstance.damageReduction ?? foundEntry.template.damageReduction?.value) || 0) + amount;
-                } else {
-                  const resource = allResources.find(function (candidate) { return candidate.id === ability.effectResourceId; });
-                  if (!resource) return;
-                  const state = valueOf(resource);
-                  if (ability.effectOperation === "toggle" && resource.kind === "toggle") state.enabled = !state.enabled;
-                  else if (resource.kind === "bar" || resource.kind === "clock") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, ability.effectOperation === "set" ? amount : state.current + amount));
-                  else if (resource.kind === "number") state.value = String(Math.max(0, ability.effectOperation === "set" ? amount : (Number(state.value) || 0) + amount));
-                  states[resource.id] = state;
-                }
-              }
-              await writeSceneData(latest);
-              await renderEncounterInstancePage(itemId, language, app);
-            } catch (error) { console.error(error); alert(tr(language, "stateError")); }
-          })();
+            }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+          } catch { alert(tr(language, "stateError")); }
         });
       });
     }
