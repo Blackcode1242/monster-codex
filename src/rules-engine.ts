@@ -65,6 +65,7 @@ export type RuleInstance = {
   damageReduction?: number;
 };
 export type RuleCreature = {
+  name: string;
   resources: RuleResource[];
   abilities: RuleAbility[];
   conditions: ConditionDefinition[];
