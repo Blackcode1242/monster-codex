@@ -902,6 +902,24 @@ export async function renderEncounterInstancePage(
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     if (editable) {
+      const syncEncounterField = function (input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): void {
+        const id = input.dataset.encResource || "";
+        const resource = resources.find(function (item) { return item.id === id; });
+        if (resource) {
+          const state = Object.assign({}, instance!.resourceState[id] || { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) });
+          const field = input.dataset.field || "";
+          if (field === "current" || field === "maximum") state[field] = Math.max(0, Number(input.value) || 0);
+          else if (field === "value") state.value = input.value;
+          else if (field === "enabled") state.enabled = (input as HTMLInputElement).checked;
+          instance!.resourceState[id] = state;
+        }
+      };
+      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-enc-resource]").forEach(function (input) {
+        input.addEventListener("input", function () { syncEncounterField(input); });
+        input.addEventListener("change", function () { syncEncounterField(input); });
+      });
+      document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.addEventListener("input", function (input) { instance!.temporaryHp = Math.max(0, Number((input.currentTarget as HTMLInputElement).value) || 0); });
+      document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.addEventListener("input", function (input) { instance!.damageReduction = Math.max(0, Number((input.currentTarget as HTMLInputElement).value) || 0); });
       const saveEncounterState = async function (showNotice = true, readForm = true): Promise<void> {
         const latest = await readSceneData();
         let targetEntry: EncounterEntry | undefined;
