@@ -36,6 +36,12 @@ export function damageTypeOptions(language: RuleLanguage, selected = ""): string
     }).join("");
 }
 
+export function damageTypeLabel(value: string, language: RuleLanguage): string {
+  const key = normalizeDamageType(value);
+  const found = DAMAGE_TYPE_OPTIONS.find(function (item) { return item.value === key; });
+  return found ? found.labels[language] : value;
+}
+
 function normalizeDamageType(value: unknown): string {
   const source = typeof value === "string" ? value : "";
   const normalized = source.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
