@@ -730,7 +730,7 @@ export async function renderEncounterInstancePage(
       : '<p class="collection-empty">' + tr(language, "noneAttributes") + '</p>';
     const abilities = abilitiesData.length
       ? '<div class="sheet-ability-list">' + abilitiesData.map(function (ability) {
-          const action = ability.mode === "resource" || ability.mode === "roll" || ability.mode === "effect"
+          const action = editable && (ability.mode === "resource" || ability.mode === "roll" || ability.mode === "effect")
             ? '<button type="button" class="ability-action-button" data-enc-ability="' + escapeHtml(ability.id) + '">' + tr(language, "useAbility") + '</button>' + (ability.mode === "roll" ? '<output class="ability-roll-result" data-enc-roll-output="' + escapeHtml(ability.id) + '"></output>' : "")
             : "";
           return '<article class="sheet-ability"><h4>' + escapeHtml(ability.name) + '</h4><p>' + escapeHtml(ability.description || "—") + '</p>' + action + '</article>';
