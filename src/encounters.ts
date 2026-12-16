@@ -529,6 +529,101 @@ export async function renderEncounterManager(
       void addSelectedTokenToEncounter(current.id, creature, paint, function (message) { notice = message; paint(); }, language);
     });
 
+    document.querySelector<HTMLButtonElement>("#enc-next-round")?.addEventListener("click", function () {
+      if (!current || !isActive) return;
+      void (async function () {
+        try {
+          const latest = await readSceneData();
+          const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+          if (!target || latest.activeEncounterId !== target.id || target.status !== "active") return;
+          const result = advanceRoundState(target);
+          await writeSceneData(latest);
+          data = latest;
+          notice = tr(language, "advancedRound").replace("{round}", String(result.round));
+          const details = [
+            result.expired.length ? tr(language, "expiredConditions") + ": " + result.expired.join(", ") : "",
+            result.ticked.length ? tr(language, "countdownsTicked") + ": " + result.ticked.join(", ") : "",
+            result.triggered.length ? tr(language, "autoActions") + ": " + result.triggered.join(", ") : ""
+          ].filter(Boolean);
+          if (details.length) notice += " · " + details.join(" · ");
+          paint();
+        } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+      })();
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-use-encounter-ability]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!current || !isActive) return;
+        void (async function () {
+          try {
+            const latest = await readSceneData();
+            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+            if (!target) return;
+            let resultMessage = "";
+            target.entries.forEach(function (entry) {
+              const instance = entry.instances.find(function (item) { return item.id === button.dataset.instanceId; });
+              const ability = entry.template.abilities.find(function (item) { return item.id === button.dataset.useEncounterAbility; });
+              if (instance && ability) {
+                const result = executeAbility(ability, entry.template, instance, target.round);
+                resultMessage = result.message;
+              }
+            });
+            if (!resultMessage) return;
+            await writeSceneData(latest);
+            data = latest;
+            notice = resultMessage;
+            paint();
+          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+        })();
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-apply-enc-condition]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!current || !isActive) return;
+        void (async function () {
+          try {
+            const latest = await readSceneData();
+            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+            if (!target) return;
+            let appliedMessage = "";
+            target.entries.forEach(function (entry) {
+              const instance = entry.instances.find(function (item) { return item.id === button.dataset.applyEncCondition; });
+              const selected = document.querySelector<HTMLSelectElement>('[data-condition-choice="' + button.dataset.applyEncCondition + '"]')?.value || "";
+              const definition = entry.template.conditions.find(function (condition) { return condition.id === selected; });
+              if (instance && definition) appliedMessage = applyCondition(instance, definition, target.round).message;
+            });
+            if (!appliedMessage) return;
+            await writeSceneData(latest);
+            data = latest;
+            notice = appliedMessage;
+            paint();
+          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+        })();
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-remove-enc-condition]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!current || !isActive) return;
+        void (async function () {
+          try {
+            const latest = await readSceneData();
+            const target = latest.encounters.find(function (item) { return item.id === current!.id; });
+            if (!target) return;
+            target.entries.forEach(function (entry) {
+              entry.instances.forEach(function (instance) {
+                if (instance.id === button.dataset.removeEncCondition) removeCondition(instance, button.dataset.activeCondition || "");
+              });
+            });
+            await writeSceneData(latest);
+            data = latest;
+            paint();
+          } catch (error) { console.error(error); notice = tr(language, "saveError"); paint(); }
+        })();
+      });
+    });
+
     document.querySelector("#enc-batch-damage")?.addEventListener("click", function () {
       if (!current) return;
       const damage = Number(document.querySelector<HTMLInputElement>("#enc-batch-damage-value")?.value || 0);
