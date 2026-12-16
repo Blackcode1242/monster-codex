@@ -254,7 +254,8 @@ export function applyCondition(
   if (existing && definition.stacking === "stack") {
     applyConditionSnapshot(existing, definition);
     existing.stacks += 1;
-    if (definition.durationRounds > 0) existing.remainingRounds = Math.max(existing.remainingRounds || 0, definition.durationRounds);
+    if (definition.durationRounds === 0) existing.remainingRounds = null;
+    else if (existing.remainingRounds !== null) existing.remainingRounds = Math.max(existing.remainingRounds, definition.durationRounds);
     existing.appliedRound = currentRound;
     return { applied:true, message:definition.name + " ×" + existing.stacks };
   }
@@ -443,7 +444,10 @@ export function advanceRoundState(
   encounter.entries.forEach((entry) => entry.instances.forEach((instance) => {
     if (!instance.resourceState) instance.resourceState = {};
     if (!instance.activeConditions) instance.activeConditions = [];
-    applyPeriodicConditionEffects(entry.template, instance).forEach((message) => periodic.push(entry.template.name + ": " + message));
+    applyPeriodicConditionEffects(entry.template, {
+      ...instance,
+      activeConditions:instance.activeConditions.filter((condition) => condition.remainingRounds === null || condition.appliedRound < currentRound)
+    }).forEach((message) => periodic.push(entry.template.name + ": " + message));
     (entry.template.resources || []).filter((resource) => resource.kind === "countdown" && resource.roundDecrement !== 0).forEach((resource) => {
       const state = normalizeResourceState(resource, instance.resourceState[resource.id]);
       const before = state.current;
@@ -453,6 +457,7 @@ export function advanceRoundState(
     });
     instance.activeConditions = instance.activeConditions.filter((condition) => {
       if (condition.remainingRounds === null) return true;
+      if (condition.appliedRound >= currentRound) return true;
       condition.remainingRounds = Math.max(0, condition.remainingRounds - 1);
       if (condition.remainingRounds === 0) {
         expired.push(entry.template.name + ": " + condition.name);
