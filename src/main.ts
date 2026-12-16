@@ -652,6 +652,7 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLSelectElement>("[data-ability-condition]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.conditionId = select.value; }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-condition-duration]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.effectDurationRounds = Math.max(0, num(input.value)); }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-trigger]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.trigger = select.value as Ability["trigger"]; }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-ability-action-type]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.actionType = select.value as Ability["actionType"]; }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.cost = num(input.value); }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-roll-formula]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.rollFormula = input.value; }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-roll-output]").forEach(function (input) { input.addEventListener("change", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.rollOutput = input.value === "individual" ? "individual" : "sum"; }); });
@@ -667,6 +668,29 @@ function renderCollections(): void {
       if (field === "name" || field === "description" || field === "icon" || field === "stateValue" || field === "stateResourceId") (condition as unknown as Record<string, string>)[field] = input.value;
       else if (field === "durationRounds") condition.durationRounds = Math.max(0, num(input.value));
       else if (field === "stacking") condition.stacking = input.value as ConditionDefinition["stacking"];
+      else if (field === "rollModifier") condition.rollModifier = num(input.value);
+      else if (field === "incomingDamageModifier") condition.incomingDamageModifier = num(input.value);
+      else if (field === "blockedActionTypes" && input instanceof HTMLSelectElement) condition.blockedActionTypes = Array.from(input.selectedOptions).map(function (option) { return option.value as "action"|"bonus"|"reaction"|"free"|"all"; });
+      else if (field === "periodicType") {
+        const type = input.value;
+        if (type === "none") condition.periodicEffect = undefined;
+        else {
+          const existing = condition.periodicEffect;
+          const defaultHealth = draftResources.find(function (resource) { return resource.kind === "bar" && resource.isHealth; }) || draftResources.find(function (resource) { return resource.kind === "bar"; });
+          condition.periodicEffect = {
+            type:type as "damage"|"healing",
+            resourceId:existing?.resourceId || defaultHealth?.id || "",
+            amount:existing?.amount ?? 1,
+            formula:existing?.formula || "",
+            damageType:existing?.damageType || ""
+          };
+        }
+        renderCollections();
+        return;
+      } else if (field === "periodicResourceId" && condition.periodicEffect) condition.periodicEffect.resourceId = input.value;
+      else if (field === "periodicAmount" && condition.periodicEffect) condition.periodicEffect.amount = Math.max(0, num(input.value));
+      else if (field === "periodicFormula" && condition.periodicEffect) condition.periodicEffect.formula = input.value;
+      else if (field === "periodicDamageType" && condition.periodicEffect) condition.periodicEffect.damageType = input.value;
     };
     input.addEventListener(input instanceof HTMLSelectElement ? "change" : "input", update);
   });
@@ -674,12 +698,12 @@ function renderCollections(): void {
     button.addEventListener("click", function () { draftConditions.splice(Number(button.dataset.removeCondition), 1); renderCollections(); });
   });
   document.querySelector<HTMLButtonElement>("#add-condition")?.addEventListener("click", function () {
-    draftConditions.push({ id:createId(), name:"", description:"", icon:"✦", durationRounds:1, stacking:"refresh", stateResourceId:"", stateValue:"" });
+    draftConditions.push({ id:createId(), name:"", description:"", icon:"✦", durationRounds:1, stacking:"refresh", stateResourceId:"", stateValue:"", rollModifier:0, incomingDamageModifier:0, blockedActionTypes:[] });
     renderCollections();
   });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:!draftResources.some(function (resource) { return resource.isHealth; }) }); renderCollections(); };
-  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0, rollFormula:"", rollOutput:"sum", rollBonus:0, effectTarget:"resource", effectResourceId:"", effectOperation:"add", effectValue:0, trigger:"manual", target:"self" }); renderCollections(); };
+  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0, rollFormula:"", rollOutput:"sum", rollBonus:0, effectTarget:"resource", effectResourceId:"", effectOperation:"add", effectValue:0, trigger:"manual", target:"self", actionType:"action" }); renderCollections(); };
 }
 
 function saveEditor(): void {
@@ -694,7 +718,7 @@ function saveEditor(): void {
     attributes:draftAttributes.filter(function (v) { return v.label.trim(); }).map(function (v) { return Object.assign({}, v, { label:v.label.trim(), value:v.value.trim() }); }),
     resources:draftResources.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), current:num(v.current), maximum:num(v.maximum) }); }),
     abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim(), cost:num(v.cost) }); }),
-    conditions:draftConditions.filter(function (condition) { return condition.name.trim(); }).map(function (condition) { return Object.assign({}, condition, { name:condition.name.trim(), description:condition.description.trim() }); }),
+    conditions:draftConditions.filter(function (condition) { return condition.name.trim(); }).map(function (condition) { return Object.assign({}, condition, { name:condition.name.trim(), description:condition.description.trim(), periodicEffect:condition.periodicEffect ? Object.assign({}, condition.periodicEffect) : undefined, blockedActionTypes:(condition.blockedActionTypes || []).slice() }); }),
     imageUrl:draftImageUrl,
     element:(document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme,
     appearance:appearanceFromFields((document.querySelector<HTMLInputElement>("#creature-element")?.value || "knowledge") as ElementTheme),
@@ -747,7 +771,7 @@ function duplicateCreature(source: Creature): void {
     attributes:source.attributes.map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
     resources:source.resources.map(cloneResource),
     abilities:source.abilities.map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "", effectResourceId:resourceIds.get(ability.effectResourceId) || "", conditionId:ability.conditionId ? ability.conditionId : undefined }); }),
-    conditions:source.conditions.map(function (condition) { return Object.assign({}, condition, { id:createId(), stateResourceId:resourceIds.get(condition.stateResourceId || "") || "" }); }),
+    conditions:source.conditions.map(function (condition) { return Object.assign({}, condition, { id:createId(), stateResourceId:resourceIds.get(condition.stateResourceId || "") || "", periodicEffect:condition.periodicEffect ? Object.assign({}, condition.periodicEffect, { resourceId:resourceIds.get(condition.periodicEffect.resourceId) || "" }) : undefined }); }),
     createdAt:Date.now()
   };
   openEditor(duplicate, "duplicate");
