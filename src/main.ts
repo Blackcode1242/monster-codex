@@ -162,8 +162,14 @@ const extra: Record<Language, Record<string, string>> = {
     portraitPicked:"Retrato definido.", portraitCancelled:"Nenhuma imagem foi escolhida.",
     portraitPickFail:"O seletor do Owlbear não respondeu. Tente \"Usar token selecionado\" ou cole o link da imagem.",
     portraitNoToken:"Selecione no mapa um token que tenha imagem e tente de novo.", portraitBadUrl:"Cole um link que comece com https://",
-    chosenElement:"Elemento da criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statPhases:"Fases",
-    libraryKicker:"BESTIÁRIO DO MESTRE", openSheet:"Abrir ficha", vitality:"Vitalidade"
+    chosenElement:"Elemento da criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statConditions:"Condições",
+    libraryKicker:"BESTIÁRIO DO MESTRE", openSheet:"Abrir ficha", vitality:"Vitalidade",
+    conditions:"Condições", conditionsHelp:"Defina estados que podem ser aplicados às criaturas e acompanhar sua duração em rodadas.", noConditions:"Nenhuma condição definida.",
+    conditionName:"Nome da condição", conditionDescription:"Descrição e efeitos narrativos", conditionIcon:"Ícone", durationRounds:"Duração (rodadas; 0 = permanente)", stacking:"Acúmulo", stackRefresh:"Renovar duração", stackAdd:"Acumular", stackReplace:"Substituir",
+    linkedState:"Estado associado", stateValue:"Valor do estado", stateOptions:"Opções do seletor", stateOptionsHint:"Normal, Alerta, Exposto", initialState:"Estado inicial", calculatedFormula:"Fórmula calculada", calculatedHelp:"Use @{ID do recurso} ou @{nome do atributo}, com +, -, *, / e parênteses.",
+    roundDecrement:"Redução por rodada", diceSides:"Faces do dado", trigger:"Gatilho", triggerManual:"Manual", triggerRoundStart:"Início da rodada", triggerRoundEnd:"Fim da rodada", none:"Nenhum", effectCondition:"Aplicar condição",
+    activeConditions:"Condições ativas", noActiveConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover condição", roundsShort:"rod.", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.",
+    charges:"Cargas", countdown:"Contador regressivo", dicePool:"Reserva de dados", calculated:"Valor calculado", state:"Seletor de estado"
   },
   es: {
     portraitFromToken:"Usar token seleccionado", portraitFromUrl:"Pegar enlace de imagen", portraitApply:"Usar",
@@ -171,8 +177,14 @@ const extra: Record<Language, Record<string, string>> = {
     portraitPicked:"Retrato definido.", portraitCancelled:"No se eligió ninguna imagen.",
     portraitPickFail:"El selector de Owlbear no respondió. Prueba \"Usar token seleccionado\" o pega el enlace de la imagen.",
     portraitNoToken:"Selecciona en el mapa un token con imagen e inténtalo de nuevo.", portraitBadUrl:"Pega un enlace que empiece con https://",
-    chosenElement:"Elemento de la criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statPhases:"Fases",
-    libraryKicker:"BESTIARIO DEL DIRECTOR", openSheet:"Abrir ficha", vitality:"Vitalidad"
+    chosenElement:"Elemento de la criatura", statAttributes:"Atributos", statResources:"Recursos", statAbilities:"Habilidades", statConditions:"Condições",
+    libraryKicker:"BESTIARIO DEL DIRECTOR", openSheet:"Abrir ficha", vitality:"Vitalidad",
+    conditions:"Condiciones", conditionsHelp:"Define estados que pueden aplicarse a las criaturas y seguir su duración en rondas.", noConditions:"No hay condiciones definidas.",
+    conditionName:"Nombre de la condición", conditionDescription:"Descripción y efectos narrativos", conditionIcon:"Icono", durationRounds:"Duración (rondas; 0 = permanente)", stacking:"Acumulación", stackRefresh:"Renovar duración", stackAdd:"Acumular", stackReplace:"Reemplazar",
+    linkedState:"Estado asociado", stateValue:"Valor del estado", stateOptions:"Opciones del selector", stateOptionsHint:"Normal, Alerta, Expuesto", initialState:"Estado inicial", calculatedFormula:"Fórmula calculada", calculatedHelp:"Usa @{ID del recurso} o @{nombre del atributo}, con +, -, *, / y paréntesis.",
+    roundDecrement:"Reducción por ronda", diceSides:"Caras del dado", trigger:"Disparador", triggerManual:"Manual", triggerRoundStart:"Inicio de ronda", triggerRoundEnd:"Fin de ronda", none:"Ninguno", effectCondition:"Aplicar condición",
+    activeConditions:"Condiciones activas", noActiveConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar condición", roundsShort:"rondas", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.",
+    charges:"Cargas", countdown:"Cuenta regresiva", dicePool:"Reserva de dados", calculated:"Valor calculado", state:"Selector de estado"
   },
   en: {
     portraitFromToken:"Use selected token", portraitFromUrl:"Paste image link", portraitApply:"Use",
@@ -180,8 +192,14 @@ const extra: Record<Language, Record<string, string>> = {
     portraitPicked:"Portrait set.", portraitCancelled:"No image was chosen.",
     portraitPickFail:"The Owlbear picker did not respond. Try \"Use selected token\" or paste the image link.",
     portraitNoToken:"Select a token with an image on the map and try again.", portraitBadUrl:"Paste a link starting with https://",
-    chosenElement:"Creature element", statAttributes:"Attributes", statResources:"Resources", statAbilities:"Abilities", statPhases:"Phases",
-    libraryKicker:"GAME MASTER BESTIARY", openSheet:"Open sheet", vitality:"Vitality"
+    chosenElement:"Creature element", statAttributes:"Attributes", statResources:"Resources", statAbilities:"Abilities", statConditions:"Conditions",
+    libraryKicker:"GAME MASTER BESTIARY", openSheet:"Open sheet", vitality:"Vitality",
+    conditions:"Conditions", conditionsHelp:"Define states that can be applied to creatures and tracked by round duration.", noConditions:"No conditions defined.",
+    conditionName:"Condition name", conditionDescription:"Description and narrative effects", conditionIcon:"Icon", durationRounds:"Duration (rounds; 0 = permanent)", stacking:"Stacking", stackRefresh:"Refresh duration", stackAdd:"Stack", stackReplace:"Replace",
+    linkedState:"Linked state", stateValue:"State value", stateOptions:"Selector options", stateOptionsHint:"Normal, Alert, Exposed", initialState:"Initial state", calculatedFormula:"Calculated formula", calculatedHelp:"Use @{resource ID} or @{attribute name}, with +, -, *, / and parentheses.",
+    roundDecrement:"Decrease per round", diceSides:"Die sides", trigger:"Trigger", triggerManual:"Manual", triggerRoundStart:"Round start", triggerRoundEnd:"Round end", none:"None", effectCondition:"Apply condition",
+    activeConditions:"Active conditions", noActiveConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove condition", roundsShort:"rnd.", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.",
+    charges:"Charges", countdown:"Countdown", dicePool:"Dice pool", calculated:"Calculated value", state:"State selector"
   }
 };
 
