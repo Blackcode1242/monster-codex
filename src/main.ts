@@ -574,7 +574,10 @@ function renderCollections(): void {
     input.addEventListener("input", function () {
       const r = draftResources[Number(input.dataset.index)]; if (!r) return;
       const field = input.dataset.resource;
-      if (field === "name" || field === "value") r[field] = input.value;
+      if (field === "name" || field === "value" || field === "formula") (r as unknown as Record<string, unknown>)[field] = input.value;
+      else if (field === "options") r.options = input.value.split(",").map(function (item) { return item.trim(); }).filter(Boolean);
+      else if (field === "roundDecrement") r.roundDecrement = Math.max(1, num(input.value));
+      else if (field === "diceSides") r.diceSides = Math.max(2, num(input.value));
       else if (field === "enabled") r.enabled = (input as HTMLInputElement).checked;
       else if (field === "isHealth") { r.isHealth = (input as HTMLInputElement).checked; if ((input as HTMLInputElement).checked) draftResources.forEach(function (other) { if (other.id !== r.id) other.isHealth = false; }); renderCollections(); return; }
       else if (field === "current" || field === "maximum") r[field] = num(input.value);
@@ -585,6 +588,8 @@ function renderCollections(): void {
     select.addEventListener("change", function () {
       const r = draftResources[Number(select.dataset.index)]; if (!r) return;
       const next = kind(select.value); if (next === "number" && !r.value) r.value = String(r.current);
+      if (next === "state" && !(r.options || []).length) r.options = ["Normal","Alterado"];
+      if (next === "state" && !r.value) r.value = (r.options || [])[0] || "";
       r.kind = next; if (next !== "bar") r.isHealth = false; renderCollections();
     });
   });
@@ -599,6 +604,9 @@ function renderCollections(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-remove-ability]").forEach(function (b) { b.addEventListener("click", function () { draftAbilities.splice(Number(b.dataset.removeAbility), 1); renderCollections(); }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-mode]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) { a.mode = select.value as Ability["mode"]; renderCollections(); } }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-resource]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.resourceId = select.value; }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-ability-condition]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.conditionId = select.value; }); });
+  document.querySelectorAll<HTMLInputElement>("[data-ability-condition-duration]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.effectDurationRounds = Math.max(0, num(input.value)); }); });
+  document.querySelectorAll<HTMLSelectElement>("[data-ability-trigger]").forEach(function (select) { select.addEventListener("change", function () { const a = draftAbilities[Number(select.dataset.index)]; if (a) a.trigger = select.value as Ability["trigger"]; }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-cost]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.cost = num(input.value); }); });
   document.querySelectorAll<HTMLInputElement>("[data-ability-roll-formula]").forEach(function (input) { input.addEventListener("input", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.rollFormula = input.value; }); });
   document.querySelectorAll<HTMLSelectElement>("[data-ability-roll-output]").forEach(function (input) { input.addEventListener("change", function () { const a = draftAbilities[Number(input.dataset.index)]; if (a) a.rollOutput = input.value === "individual" ? "individual" : "sum"; }); });
@@ -641,14 +649,7 @@ function saveEditor(): void {
     attributes:draftAttributes.filter(function (v) { return v.label.trim(); }).map(function (v) { return Object.assign({}, v, { label:v.label.trim(), value:v.value.trim() }); }),
     resources:draftResources.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), current:num(v.current), maximum:num(v.maximum) }); }),
     abilities:draftAbilities.filter(function (v) { return v.name.trim(); }).map(function (v) { return Object.assign({}, v, { name:v.name.trim(), description:v.description.trim(), cost:num(v.cost) }); }),
-    phases:draftPhases.filter(function (v) { return v.name.trim(); }).map(function (v) {
-      return {
-        id:v.id, name:v.name.trim(), description:v.description.trim(),
-        attributes:(v.attributes || []).filter(function (a) { return a.label.trim() || a.value.trim(); }).map(function (a) { return Object.assign({}, a, { label:a.label.trim(), value:a.value.trim() }); }),
-        resources:(v.resources || []).filter(function (r) { return r.name.trim(); }).map(function (r) { return Object.assign({}, r, { name:r.name.trim(), current:num(r.current), maximum:num(r.maximum) }); }),
-        abilities:(v.abilities || []).filter(function (a) { return a.name.trim(); }).map(function (a) { return Object.assign({}, a, { name:a.name.trim(), description:a.description.trim(), cost:num(a.cost) }); })
-      };
-    }),
+    conditions:draftConditions.filter(function (condition) { return condition.name.trim(); }).map(function (condition) { return Object.assign({}, condition, { name:condition.name.trim(), description:condition.description.trim() }); }),
     imageUrl:draftImageUrl,
     element:(document.querySelector<HTMLSelectElement>("#creature-element")?.value || "knowledge") as ElementTheme,
     appearance:appearanceFromFields((document.querySelector<HTMLInputElement>("#creature-element")?.value || "knowledge") as ElementTheme),
@@ -698,21 +699,13 @@ function abilityButton(ability: Ability, prefix = "instance"): string {
 function duplicateCreature(source: Creature): void {
   const resourceIds = new Map<string, string>();
   source.resources.forEach(function (resource) { resourceIds.set(resource.id, createId()); });
-  (source.phases || []).forEach(function (phase) { (phase.resources || []).forEach(function (resource) { resourceIds.set(resource.id, createId()); }); });
   const cloneResource = function (resource: Resource): Resource { return Object.assign({}, resource, { id:resourceIds.get(resource.id) || createId() }); };
   const duplicate: Creature = {
     ...source, id:createId(), name:source.name + tr("duplicateSuffix"),
     attributes:source.attributes.map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
     resources:source.resources.map(cloneResource),
-    abilities:source.abilities.map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "" }); }),
-    phases:(source.phases || []).map(function (phase) {
-      return {
-        id:createId(), name:phase.name, description:phase.description,
-        attributes:(phase.attributes || []).map(function (attribute) { return Object.assign({}, attribute, { id:createId() }); }),
-        resources:(phase.resources || []).map(cloneResource),
-        abilities:(phase.abilities || []).map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "" }); })
-      };
-    }),
+    abilities:source.abilities.map(function (ability) { return Object.assign({}, ability, { id:createId(), resourceId:resourceIds.get(ability.resourceId) || "", effectResourceId:resourceIds.get(ability.effectResourceId) || "", conditionId:ability.conditionId ? ability.conditionId : undefined }); }),
+    conditions:source.conditions.map(function (condition) { return Object.assign({}, condition, { id:createId(), stateResourceId:resourceIds.get(condition.stateResourceId || "") || "" }); }),
     createdAt:Date.now()
   };
   openEditor(duplicate, "duplicate");
