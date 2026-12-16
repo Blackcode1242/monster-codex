@@ -912,10 +912,14 @@ async function openInstancePage(itemId: string): Promise<void> {
       await OBR.scene.items.updateItems([item], function (items) {
         items.forEach(function (sceneItem) {
           const latest = sceneItem.metadata[META_KEY];
-          if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, {
-            resourceState:linked.resourceState, abilityUses:linked.abilityUses,
-            damageReduction:linked.damageReduction, temporaryHp:linked.temporaryHp
-          });
+          if (typeof latest === "object" && latest !== null) {
+            const nextMetadata = Object.assign({}, latest, {
+              resourceState:linked.resourceState, abilityUses:linked.abilityUses,
+              damageReduction:linked.damageReduction, temporaryHp:linked.temporaryHp
+            }) as Record<string, unknown>;
+            delete nextMetadata.activeConditions;
+            sceneItem.metadata[META_KEY] = nextMetadata;
+          }
         });
       });
       if (showNotice) alert(tr("saved"));
