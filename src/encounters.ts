@@ -151,11 +151,23 @@ function normalizeCreatureSnapshot(value: unknown): CreatureRecord | null {
   const unique = <T extends { id: string }>(items: T[]): T[] => Array.from(new Map(items.map((item) => [item.id, item])).values());
   const attributes = unique((Array.isArray(row.attributes) ? row.attributes : []).concat(phases.flatMap((phase) => Array.isArray(phase.attributes) ? phase.attributes : [])) as Array<{ id:string; label:string; value:string }>);
   const resources = unique((Array.isArray(row.resources) ? row.resources : []).concat(phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : [])) as CreatureRecord["resources"]);
-  const abilities = unique((Array.isArray(row.abilities) ? row.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as CreatureRecord["abilities"]);
-  return Object.assign({}, row, {
+  const abilities = unique((Array.isArray(row.abilities) ? row.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as CreatureRecord["abilities"]).map((ability) => {
+    const legacy = asObject(ability);
+    const sanitized = Object.assign({}, legacy);
+    if (sanitized.effectTarget === "condition") {
+      sanitized.mode = "info";
+      delete sanitized.effectTarget;
+    }
+    delete sanitized.conditionId;
+    delete sanitized.effectDurationRounds;
+    return sanitized as unknown as CreatureRecord["abilities"][number];
+  });
+  const creature = Object.assign({}, row, {
     attributes, resources, abilities,
     damageDefense:normalizeDamageDefense(row.damageDefense)
-  }) as unknown as CreatureRecord;
+  }) as Record<string, unknown>;
+  delete creature.conditions;
+  return creature as unknown as CreatureRecord;
 }
 function initialResources(creature: CreatureRecord): Record<string, ResourceState> {
   const state: Record<string, ResourceState> = {};
