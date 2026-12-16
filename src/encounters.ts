@@ -558,7 +558,7 @@ export async function renderEncounterManager(
           try {
             const latest = await readSceneData();
             const target = latest.encounters.find(function (item) { return item.id === current!.id; });
-            if (!target) return;
+            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
             let resultMessage = "";
             target.entries.forEach(function (entry) {
               const instance = entry.instances.find(function (item) { return item.id === button.dataset.instanceId; });
@@ -585,7 +585,7 @@ export async function renderEncounterManager(
           try {
             const latest = await readSceneData();
             const target = latest.encounters.find(function (item) { return item.id === current!.id; });
-            if (!target) return;
+            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
             let appliedMessage = "";
             target.entries.forEach(function (entry) {
               const instance = entry.instances.find(function (item) { return item.id === button.dataset.applyEncCondition; });
@@ -610,7 +610,7 @@ export async function renderEncounterManager(
           try {
             const latest = await readSceneData();
             const target = latest.encounters.find(function (item) { return item.id === current!.id; });
-            if (!target) return;
+            if (!target || target.status !== "active" || latest.activeEncounterId !== target.id) return;
             target.entries.forEach(function (entry) {
               entry.instances.forEach(function (instance) {
                 if (instance.id === button.dataset.removeEncCondition) removeCondition(instance, button.dataset.activeCondition || "");
