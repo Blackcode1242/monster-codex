@@ -69,8 +69,19 @@ function normalizeScene(raw: unknown): SceneData {
     encounters:Array.isArray(value.encounters) ? value.encounters as Encounter[] : []
   };
 }
-function healthResource(creature: Creature, phase?: Phase): Resource | null {
-  const resources = (phase?.resources || []).concat(Array.isArray(creature.resources) ? creature.resources : []);
+function normalizeCreature(raw: unknown): Creature {
+  const value = obj(raw);
+  const phases = Array.isArray(value.phases) ? value.phases.map(obj) : [];
+  const unique = <T extends { id:string }>(items:T[]):T[] => Array.from(new Map(items.map((item) => [item.id,item])).values());
+  return Object.assign({}, value, {
+    attributes:unique((Array.isArray(value.attributes) ? value.attributes : []).concat(phases.flatMap((phase) => Array.isArray(phase.attributes) ? phase.attributes : [])) as Array<{id:string;label:string;value:string}>),
+    resources:unique((Array.isArray(value.resources) ? value.resources : []).concat(phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources : [])) as Resource[]),
+    abilities:unique((Array.isArray(value.abilities) ? value.abilities : []).concat(phases.flatMap((phase) => Array.isArray(phase.abilities) ? phase.abilities : [])) as Ability[]),
+    conditions:Array.isArray(value.conditions) ? value.conditions : []
+  }) as unknown as Creature;
+}
+function healthResource(creature: Creature): Resource | null {
+  const resources = Array.isArray(creature.resources) ? creature.resources : [];
   return resources.find((r) => r.isHealth && r.kind === "bar")
     || resources.find((r) => r.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(r.name.trim()))
     || resources.find((r) => r.kind === "bar")
