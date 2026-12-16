@@ -1011,3 +1011,183 @@ body.map-popover-mode .mc-sheet-button { padding: 9px; font-size: 9px; }
   font: 800 10px/1 var(--f-ui); letter-spacing: .12em; text-transform: uppercase;
 }
 .mc-link-button:hover { background: rgba(220,185,107,.25); }
+
+
+/* ======================================================================
+   0.8.0 — editor spacing, configurable sheets and focused quick controls
+   ====================================================================== */
+.resource-editor-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+.resource-editor-values .number-field,
+.resource-editor-row .number-field {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+.resource-editor-values .number-field input,
+.resource-editor-row .number-field input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.resource-editor-head > input { flex: 1 1 220px; min-width: 0; }
+.resource-kind-label { flex: 0 1 140px; min-width: 110px; }
+.instance-bar-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.instance-bar-controls label { min-width: 0; }
+.instance-bar-controls input { min-width: 0; max-width: 100%; width: 100%; }
+.appearance-editor-grid,
+.defense-editor-fields,
+.instance-defense-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+.appearance-editor-grid .field-label,
+.defense-editor-fields .field-label,
+.instance-defense-fields label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.appearance-editor-grid input,
+.appearance-editor-grid select,
+.defense-editor-fields input,
+.instance-defense-fields input {
+  width: 100%;
+  min-width: 0;
+}
+.appearance-editor-grid input[type="color"] {
+  min-height: 42px;
+  padding: 4px;
+}
+.defense-editor-fields .toggle-editor { align-self: center; }
+.ability-execution-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.ability-execution-fields > label { min-width: 0; display: grid; gap: 6px; }
+.ability-execution-fields input,
+.ability-execution-fields select { min-width: 0; width: 100%; }
+.ability-roll-fields small { grid-column: 1 / -1; color: var(--text-faint); line-height: 1.4; }
+.ability-action-button {
+  margin-top: 9px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--sheet-accent, var(--element, var(--gold-2))) 60%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--sheet-accent, var(--element, var(--gold-2))) 15%, transparent);
+  color: var(--element-ink, var(--gold-1));
+  font: 700 10px/1 var(--f-ui);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.ability-action-button:hover { background: color-mix(in srgb, var(--sheet-accent, var(--element, var(--gold-2))) 28%, transparent); }
+.ability-roll-result {
+  display: block;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--sheet-accent, var(--element, var(--gold-2))) 40%, transparent);
+  border-radius: 9px;
+  color: var(--element-ink, var(--text));
+  background: rgba(0,0,0,.25);
+  font: 600 12px/1.45 var(--f-ui);
+  overflow-wrap: anywhere;
+}
+.sheet-customized .sheet-section-title h3,
+.sheet-customized .instance-heading h1 { color: var(--sheet-accent, var(--gold-1)); }
+.sheet-customized .instance-heading,
+.sheet-customized .sheet-section,
+.sheet-customized .sheet-description,
+.sheet-customized .phase-current { font-family: var(--sheet-font, var(--f-display)); }
+.sheet-customized[data-sheet-border="clean"] .sheet-section,
+.sheet-customized[data-sheet-border="clean"] .instance-resource { border-radius: 7px; box-shadow: none; }
+.sheet-customized[data-sheet-border="minimal"] .sheet-section,
+.sheet-customized[data-sheet-border="minimal"] .instance-resource { border-color: transparent; border-radius: 0; box-shadow: none; background: transparent; }
+.sheet-customized[data-sheet-background="parchment"] {
+  --element-ink: #2e271d;
+  color: #2e271d;
+  background: #e8dcc2;
+  border: 1px solid rgba(75, 56, 31, .4);
+  border-radius: 16px;
+}
+.sheet-customized[data-sheet-background="parchment"] .instance-resource,
+.sheet-customized[data-sheet-background="parchment"] .sheet-ability,
+.sheet-customized[data-sheet-background="parchment"] .attribute-item {
+  background: rgba(255,255,255,.32);
+  border-color: rgba(75,56,31,.25);
+  color: #2e271d;
+}
+.sheet-customized[data-sheet-background="parchment"] .instance-heading p,
+.sheet-customized[data-sheet-background="parchment"] .phase-description,
+.sheet-customized[data-sheet-background="parchment"] .sheet-description,
+.sheet-customized[data-sheet-background="parchment"] .instance-defense-fields label { color: #4d4130; }
+.sheet-customized[data-sheet-background="parchment"] .instance-bar-controls input,
+.sheet-customized[data-sheet-background="parchment"] .instance-defense-fields input,
+.sheet-customized[data-sheet-background="parchment"] .instance-shell input:not([type="checkbox"]),
+.sheet-customized[data-sheet-background="parchment"] .instance-shell select {
+  color: #2e271d;
+  background: rgba(255,255,255,.62);
+  border-color: rgba(75,56,31,.35);
+}
+.sheet-customized[data-sheet-background="parchment"] .sheet-section-title h3 { color: var(--sheet-accent, #75511e); }
+.mc-damage-reduction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--element) 28%, transparent);
+  border-radius: 9px;
+  background: rgba(0,0,0,.22);
+  color: var(--text-soft);
+  font: 700 9px/1.2 var(--f-ui);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.mc-damage-reduction strong { color: var(--element-ink); font-size: 14px; }
+body.map-popover-mode .mc-frame { padding: 14px 14px 12px; }
+body.map-popover-mode .mc-vitals { gap: 9px; }
+body.map-popover-mode .mc-adjust {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+body.map-popover-mode .mc-adjust > input#mc-adjust {
+  grid-row: 1;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 19px;
+  width: 100%;
+}
+body.map-popover-mode .mc-adjust .mc-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+body.map-popover-mode .mc-adjust .mc-chips button { min-width: 0; width: 100%; }
+body.map-popover-mode .mc-hint { margin-top: 1px; }
+body.map-popover-mode .mc-temp-hp-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px; }
+body.map-popover-mode .mc-temp-hp-controls input { min-width: 0; width: 100%; }
+body.map-popover-mode .mc-temp-hp-controls button { white-space: nowrap; }
+@media (max-width: 520px) {
+  .resource-editor-values,
+  .appearance-editor-grid,
+  .defense-editor-fields,
+  .instance-defense-fields,
+  .ability-execution-fields { grid-template-columns: minmax(0, 1fr); }
+  .resource-editor-head { flex-wrap: wrap; }
+  .resource-kind-label { flex: 1 1 100%; }
+}

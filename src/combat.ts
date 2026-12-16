@@ -3,7 +3,7 @@ import OBR from "@owlbear-rodeo/sdk";
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle";
 type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean };
-type Ability = { id: string; name: string; description: string; mode?: "info" | "manual" | "resource"; resourceId?: string; cost?: number };
+type Ability = { id: string; name: string; description: string; mode?: "info" | "resource"; resourceId?: string; cost?: number };
 type Phase = { id: string; name: string; description: string };
 type Creature = { id: string; name: string; system: string; category: string; description: string; attributes: Array<{ id: string; label: string; value: string }>; resources: Resource[]; abilities: Ability[]; phases?: Phase[]; sheetPreset?: string };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
@@ -24,7 +24,7 @@ const words: Record<Language, Record<string, string>> = {
     resources:"Recursos", attributes:"Atributos", abilities:"Habilidades", phase:"Fase atual", noPhase:"Sem fases configuradas",
     current:"Atual", maximum:"Máximo", on:"Ligado", off:"Desligado", save:"Salvar alterações",
     saved:"Alterações salvas.", saveError:"Não foi possível salvar as alterações.",
-    passive:"Passiva", manual:"Uso manual", resourceCost:"Consome recurso", use:"Usar", register:"Registrar uso",
+    passive:"Passiva", resourceCost:"Consome recurso", use:"Usar",
     uses:"Usos registrados", insufficient:"Recurso insuficiente para usar esta habilidade.",
     noResources:"Nenhum recurso configurado.", noAbilities:"Nenhuma habilidade configurada.",
     noInstances:"Este encontro ainda não possui instâncias.", openEncounters:"Abrir encontros"
@@ -37,7 +37,7 @@ const words: Record<Language, Record<string, string>> = {
     resources:"Recursos", attributes:"Atributos", abilities:"Habilidades", phase:"Fase actual", noPhase:"No hay fases configuradas",
     current:"Actual", maximum:"Máximo", on:"Activado", off:"Desactivado", save:"Guardar cambios",
     saved:"Cambios guardados.", saveError:"No se pudieron guardar los cambios.",
-    passive:"Pasiva", manual:"Uso manual", resourceCost:"Consume recurso", use:"Usar", register:"Registrar uso",
+    passive:"Pasiva", resourceCost:"Consume recurso", use:"Usar",
     uses:"Usos registrados", insufficient:"Recurso insuficiente para usar esta habilidad.",
     noResources:"No hay recursos configurados.", noAbilities:"No hay habilidades configuradas.",
     noInstances:"Este encuentro todavía no tiene instancias.", openEncounters:"Abrir encuentros"
@@ -50,7 +50,7 @@ const words: Record<Language, Record<string, string>> = {
     resources:"Resources", attributes:"Attributes", abilities:"Abilities", phase:"Current phase", noPhase:"No phases configured",
     current:"Current", maximum:"Maximum", on:"On", off:"Off", save:"Save changes",
     saved:"Changes saved.", saveError:"Could not save changes.",
-    passive:"Passive", manual:"Manual use", resourceCost:"Spend resource", use:"Use", register:"Register use",
+    passive:"Passive", resourceCost:"Spend resource", use:"Use",
     uses:"Uses recorded", insufficient:"Not enough resource to use this ability.",
     noResources:"No resources configured.", noAbilities:"No abilities configured.",
     noInstances:"This encounter has no instances yet.", openEncounters:"Open encounters"
@@ -180,9 +180,9 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
           const abilities = creature.abilities.length ? creature.abilities.map(function (ability) {
             const mode = ability.mode || "info";
             const uses = clamp(instance.abilityUses?.[ability.id] || 0);
-            const modeLabel = mode === "resource" ? tr(language, "resourceCost") : mode === "manual" ? tr(language, "manual") : tr(language, "passive");
+            const modeLabel = mode === "resource" ? tr(language, "resourceCost") : tr(language, "passive");
             let action = "";
-            if (mode === "manual") action = '<button class="combat-use-button" type="button" data-use-ability="' + esc(ability.id) + '" data-instance="' + esc(instance.id) + '">' + tr(language, "register") + '</button>';
+
             if (mode === "resource") {
               const resource = creature.resources.find(function (item) { return item.id === ability.resourceId; });
               action = resource ? '<button class="combat-use-button" type="button" data-use-ability="' + esc(ability.id) + '" data-instance="' + esc(instance.id) + '">' + tr(language, "use") + ' · ' + clamp(ability.cost) + ' ' + esc(resource.name) + '</button>' : "";
