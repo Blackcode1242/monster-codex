@@ -384,11 +384,11 @@ export function conditionIncomingDamageModifier(instance: Pick<RuleInstance, "ac
 }
 
 /** Applies all recurring condition damage/healing once at the end of a round. */
-export function applyPeriodicConditionEffects(creature: RuleCreature, instance: RuleInstance): string[] {
+export function applyPeriodicConditionEffects(creature: RuleCreature, instance: RuleInstance, conditions: ActiveCondition[] = instance.activeConditions || []): string[] {
   const messages: string[] = [];
   if (!instance.resourceState) instance.resourceState = {};
   if (!instance.activeConditions) instance.activeConditions = [];
-  instance.activeConditions.forEach((condition) => {
+  conditions.forEach((condition) => {
     const effect = condition.periodicEffect;
     if (!effect) return;
     const resource = (creature.resources || []).find((item) => item.id === effect.resourceId && item.kind === "bar");
@@ -444,10 +444,9 @@ export function advanceRoundState(
   encounter.entries.forEach((entry) => entry.instances.forEach((instance) => {
     if (!instance.resourceState) instance.resourceState = {};
     if (!instance.activeConditions) instance.activeConditions = [];
-    applyPeriodicConditionEffects(entry.template, {
-      ...instance,
-      activeConditions:instance.activeConditions.filter((condition) => condition.remainingRounds === null || condition.appliedRound < currentRound)
-    }).forEach((message) => periodic.push(entry.template.name + ": " + message));
+    applyPeriodicConditionEffects(entry.template, instance,
+      instance.activeConditions.filter((condition) => condition.remainingRounds === null || condition.appliedRound < currentRound)
+    ).forEach((message) => periodic.push(entry.template.name + ": " + message));
     (entry.template.resources || []).filter((resource) => resource.kind === "countdown" && resource.roundDecrement !== 0).forEach((resource) => {
       const state = normalizeResourceState(resource, instance.resourceState[resource.id]);
       const before = state.current;
