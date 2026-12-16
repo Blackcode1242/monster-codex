@@ -375,14 +375,28 @@ export async function renderEncounterManager(
         const instances = entry.instances.map(function (instance, index) {
           const linkedState = instance.tokenId ? '<span class="instance-link-state is-linked">' + tr(language, "linked") + ' · ' + escapeHtml(instance.tokenId.slice(-6)) + '</span><button type="button" class="instance-action" data-unlink-instance="' + escapeHtml(instance.id) + '">× ' + tr(language, "unbind") + '</button>'
             : '<span class="instance-link-state">' + tr(language, "noToken") + '</span><button type="button" class="instance-action" data-link-instance="' + escapeHtml(instance.id) + '">' + tr(language, "bind") + '</button>';
-          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
+          const activeConditions = (instance.activeConditions || []).map(function (condition) {
+            return '<span class="condition-chip"><i>' + escapeHtml(condition.icon) + '</i>' + escapeHtml(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr(language, "roundsShort") : '') + (isActive ? '<button type="button" data-remove-enc-condition="' + escapeHtml(instance.id) + '" data-active-condition="' + escapeHtml(condition.id) + '">×</button>' : '') + '</span>';
+          }).join("");
+          const manualAbilities = (entry.template.abilities || []).filter(function (ability) { return ability.mode && ability.mode !== "info" && (ability.trigger || "manual") === "manual"; }).map(function (ability) {
+            return '<button type="button" class="instance-action encounter-ability-action" data-use-encounter-ability="' + escapeHtml(ability.id) + '" data-instance-id="' + escapeHtml(instance.id) + '">' + escapeHtml(ability.name) + '</button>';
+          }).join("");
+          const conditionOptions = (entry.template.conditions || []).map(function (condition) { return '<option value="' + escapeHtml(condition.id) + '">' + escapeHtml(condition.icon + " " + condition.name) + '</option>'; }).join("");
+          const conditionControls = isActive && conditionOptions
+            ? '<div class="encounter-instance-condition-add"><select data-condition-choice="' + escapeHtml(instance.id) + '">' + conditionOptions + '</select><button type="button" class="instance-action" data-apply-enc-condition="' + escapeHtml(instance.id) + '">' + tr(language, "applyCondition") + '</button></div>'
+            : "";
+          const actionControls = isActive && (manualAbilities || conditionControls)
+            ? '<div class="encounter-instance-rule-actions">' + manualAbilities + conditionControls + '</div>'
+            : "";
+          const conditionLine = activeConditions ? '<div class="encounter-instance-conditions">' + activeConditions + '</div>' : "";
+          return '<div class="encounter-instance-row"><span class="instance-number">' + (index + 1) + '</span><div class="instance-row-copy"><strong>' + tr(language, "instance") + ' ' + (index + 1) + '</strong>' + linkedState + conditionLine + actionControls + '</div><button type="button" class="instance-remove" data-remove-instance="' + escapeHtml(instance.id) + '" title="' + tr(language, "removeInstance") + '">×</button></div>';
         }).join("");
         const emptyEntry = entry.instances.length === 0
           ? '<div class="entry-regenerate"><span>0 / ' + entry.quantity + ' ' + tr(language, "count") + '</span><button type="button" class="instance-action" data-regenerate="' + escapeHtml(entry.id) + '">' + tr(language, "generate") + '</button></div>'
           : '<div class="entry-instance-list">' + instances + '</div>';
         const entryTheme = elementTheme(entry.template.element, entry.template.sheetPreset);
-         const entryStyle = entryTheme === "custom" ? ' style="' + sheetAppearanceVariables(entry.template.appearance, true) + '"' : "";
-         return '<section class="encounter-creature-entry element-' + entryTheme + '"' + entryStyle + '><header><span class="entry-sigil"><span>' + escapeHtml((entry.template.name[0] || "•").toUpperCase()) + '</span></span><div class="encounter-entry-title"><h4>' + escapeHtml(entry.template.name) + '</h4><p>' + escapeHtml([entry.template.system, entry.template.category].filter(Boolean).join(" · ")) + '</p><small>' + entry.instances.length + ' / ' + entry.quantity + ' · ' + linked + ' ' + tr(language, "linked").toLowerCase() + '</small></div></header>' + emptyEntry + '</section>';
+        const entryStyle = entryTheme === "custom" ? ' style="' + sheetAppearanceVariables(entry.template.appearance, true) + '"' : "";
+        return '<section class="encounter-creature-entry element-' + entryTheme + '"' + entryStyle + '><header><span class="entry-sigil"><span>' + escapeHtml((entry.template.name[0] || "•").toUpperCase()) + '</span></span><div class="encounter-entry-title"><h4>' + escapeHtml(entry.template.name) + '</h4><p>' + escapeHtml([entry.template.system, entry.template.category].filter(Boolean).join(" · ")) + '</p><small>' + entry.instances.length + ' / ' + entry.quantity + ' · ' + linked + ' ' + tr(language, "linked").toLowerCase() + '</small></div></header>' + emptyEntry + '</section>';
       }).join("") : '<div class="encounter-list-empty">' + tr(language, "noEntries") + '</div>';
 
       const creatureOptions = creatures.map(function (creature) {
@@ -394,7 +408,10 @@ export async function renderEncounterManager(
       const activeActions = isActive
         ? '<button class="button button-danger" id="enc-end" type="button">' + tr(language, "end") + '</button>'
         : '<button class="button button-primary" id="enc-activate" type="button">' + tr(language, "activate") + '</button>';
-      detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' +
+      const roundControls = isActive
+        ? '<section class="encounter-round-control"><div><span>' + tr(language, "round") + '</span><strong>' + current.round + '</strong></div><button type="button" class="button button-primary" id="enc-next-round">' + tr(language, "nextRound") + '</button></section>'
+        : '<p class="encounter-round-read">' + tr(language, "round") + ' ' + current.round + '</p>';
+      detail = '<div class="encounter-detail"><header class="encounter-detail-head"><div><h2>' + escapeHtml(current.name) + '</h2><p>' + statusLabel(language, current.status) + ' · ' + total + ' ' + tr(language, "count") + '</p></div><div class="encounter-main-actions">' + activeActions + '<button class="small-icon" id="enc-delete" type="button" title="' + tr(language, "delete") + '">×</button></div></header>' + roundControls +
         (isActive ? '<section class="encounter-batch-damage"><div class="encounter-batch-copy"><h3>' + tr(language, "batchDamage") + '</h3><p>' + tr(language, "batchDamageHelp") + '</p></div><div class="encounter-batch-controls"><label><span>' + tr(language, "damageAmount") + '</span><input id="enc-batch-damage-value" type="number" min="1" step="1" value="1"/></label><label><span>' + tr(language, "damageType") + '</span><select id="enc-batch-damage-type">' + damageTypeOptions(language) + '</select></label><button class="button button-danger" id="enc-batch-damage" type="button">' + tr(language, "applyDamage") + '</button></div></section>' : '') +
         '<section class="encounter-add-section"><h3>' + tr(language, "addCreature") + '</h3><div class="encounter-add-row">' + selectControl + '<label class="quantity-control"><span>' + tr(language, "quantity") + '</span><input id="enc-quantity" type="number" min="1" max="40" value="1"/></label><button class="button button-primary" id="enc-add" type="button">' + tr(language, "add") + '</button></div>' +
         '<div class="encounter-token-add"><p>' + tr(language, "tokenHelp") + '</p><button class="button button-quiet" id="enc-add-token" type="button">' + tr(language, "addToken") + '</button></div></section>' +
