@@ -6,7 +6,7 @@ import { renderMapTokenPopover, removeLegacyCombatPanel } from "./map-views";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { setupMapHealthHud } from "./map-hud";
 import { rollDice, formatDiceRoll } from "./dice";
-import { normalizeDamageDefense, formatDamageTypes, parseDamageTypes, type DamageDefenseProfile } from "./rules";
+import { normalizeDamageDefense, formatDamageTypes, parseDamageTypes, damageTypeLabel, type DamageDefenseProfile } from "./rules";
 
 type Language = "pt" | "es" | "en";
 type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock";
@@ -693,6 +693,19 @@ function sheetPresentation(c: Creature): string {
   const appearance = c.appearance || { symbol:elementSymbol(c.element), accentColor:"#dcb96b", font:"cinzel", border:"ornate", background:"dark" };
   return 'style="' + sheetAppearanceVariables(appearance, c.element === "custom") + '" data-sheet-border="' + esc(appearance.border) + '" data-sheet-background="' + esc(appearance.background) + '"';
 }
+function damageDefenseMarkup(profile: DamageDefenseProfile, compact = false): string {
+  const groups: Array<{ key: string; values: string[]; css: string }> = [
+    { key:"resistances", values:profile.resistances, css:"is-resistance" },
+    { key:"vulnerabilities", values:profile.vulnerabilities, css:"is-vulnerability" },
+    { key:"immunities", values:profile.immunities, css:"is-immunity" }
+  ];
+  const entries = groups.filter(function (group) { return group.values.length > 0; });
+  if (!entries.length) return "";
+  return '<div class="damage-defense-summary' + (compact ? ' is-compact' : '') + '">' + entries.map(function (group) {
+    return '<div class="damage-defense-row ' + group.css + '"><strong>' + tr(group.key) + '</strong><span>' + group.values.map(function (value) { return esc(damageTypeLabel(value, lang)); }).join(", ") + '</span></div>';
+  }).join("") + '</div>';
+}
+
 function abilityButton(ability: Ability, prefix = "instance"): string {
   if (ability.mode !== "resource" && ability.mode !== "roll" && ability.mode !== "effect") return "";
   return '<button type="button" class="ability-action-button" data-' + prefix + '-ability="' + esc(ability.id) + '">' + tr("useAbility") + '</button>' +
@@ -740,6 +753,7 @@ function openSheet(id: string): void {
   }).join("") + '</div></section>';
   if (c.abilities.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div><div class="sheet-ability-list">' + c.abilities.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p></article>'; }).join("") + '</div></section>';
   if (c.phases.length) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("phases") + '</h3></div><div class="sheet-ability-list">' + c.phases.map(function (phase) { return '<article class="sheet-ability"><h4>' + esc(phase.name) + '</h4><p>' + esc(phase.description || "—") + '</p></article>'; }).join("") + '</div></section>';
+  if (damageDefenseMarkup(c.damageDefense)) markup += '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div>' + damageDefenseMarkup(c.damageDefense) + '</section>';
   body.dataset.element = c.element;
   body.className = "sheet-body sheet-customized element-" + c.element;
   body.setAttribute("style", sheetPresentation(c).match(/style="([^"]+)"/)?.[1] || "");
@@ -838,7 +852,7 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
   });
   const attributes = attributesList.length ? '<div class="attribute-grid">' + attributesList.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
   const abilities = abilitiesList.length ? '<div class="sheet-ability-list">' + abilitiesList.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p>' + (editable ? abilityButton(a) : "") + '</article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
-  const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr("effectTemporaryHp") + '<input type="number" min="0" data-instance-temporary-hp value="' + num(linked.temporaryHp) + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr("damageReduction") + '<input type="number" min="0" data-instance-damage-reduction value="' + num(linked.damageReduction ?? (c.damageReduction.enabled ? c.damageReduction.value : 0)) + '" ' + (editable ? "" : "disabled") + '/></label></div></section>';
+  const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr("effectTemporaryHp") + '<input type="number" min="0" data-instance-temporary-hp value="' + num(linked.temporaryHp) + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr("damageReduction") + '<input type="number" min="0" data-instance-damage-reduction value="' + num(linked.damageReduction ?? (c.damageReduction.enabled ? c.damageReduction.value : 0)) + '" ' + (editable ? "" : "disabled") + '/></label></div>' + damageDefenseMarkup(c.damageDefense) + '</section>';
   const appearance = sheetPresentation(c);
   return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header" data-glyph="' + esc(c.appearance.symbol) + '">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
