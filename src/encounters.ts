@@ -902,7 +902,7 @@ export async function renderEncounterInstancePage(
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     if (editable) {
-      const saveEncounterState = async function (showNotice = true): Promise<void> {
+      const saveEncounterState = async function (showNotice = true, readForm = true): Promise<void> {
         const latest = await readSceneData();
         let targetEntry: EncounterEntry | undefined;
         let targetInstance: EncounterInstance | undefined;
@@ -912,12 +912,12 @@ export async function renderEncounterInstancePage(
           if (match) { targetEntry = candidateEntry; targetInstance = match; }
         });
         if (!targetEncounter || !targetEntry || !targetInstance) { alert(tr(language, "missingInstance")); return; }
-        const next: Record<string, ResourceState> = Object.assign({}, targetInstance.resourceState || {});
+        const next: Record<string, ResourceState> = Object.assign({}, targetInstance.resourceState || {}, instance!.resourceState || {});
         resources.forEach(function (resource) {
           const old = next[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
           next[resource.id] = { current:old.current, maximum:old.maximum, value:old.value, enabled:old.enabled };
         });
-        document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-enc-resource]").forEach(function (input) {
+        if (readForm) document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-enc-resource]").forEach(function (input) {
           const resourceId = input.dataset.encResource || "";
           const field = input.dataset.field || "";
           const value = next[resourceId];
@@ -929,8 +929,8 @@ export async function renderEncounterInstancePage(
         targetInstance.resourceState = next;
         targetInstance.activeConditions = instance!.activeConditions;
         targetInstance.abilityUses = instance!.abilityUses;
-        targetInstance.temporaryHp = Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.value) || 0);
-        targetInstance.damageReduction = Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.value) || 0);
+        targetInstance.temporaryHp = readForm ? Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-temporary-hp]")?.value) || 0) : Math.max(0, Number(instance!.temporaryHp) || 0);
+        targetInstance.damageReduction = readForm ? Math.max(0, Number(document.querySelector<HTMLInputElement>("[data-enc-damage-reduction]")?.value) || 0) : Math.max(0, Number(instance!.damageReduction ?? targetInstance.damageReduction) || 0);
         await writeSceneData(latest);
         if (showNotice) alert(tr(language, "saved"));
       };
@@ -965,7 +965,7 @@ export async function renderEncounterInstancePage(
           const result = executeAbility(ability, creature, instance!, encounter.round);
           const output = document.querySelector<HTMLOutputElement>('[data-enc-action-output="' + ability.id + '"]');
           if (!result.ok) { if (output) output.textContent = result.message; else alert(result.message); return; }
-          void saveEncounterState(false).then(function () {
+          void saveEncounterState(false, false).then(function () {
             if (output) output.textContent = result.message;
             else void renderEncounterInstancePage(itemId, language, app);
           }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
@@ -976,12 +976,12 @@ export async function renderEncounterInstancePage(
         const definition = creature.conditions.find(function (condition) { return condition.id === conditionId; });
         if (!definition) return;
         applyCondition(instance!, definition, encounter.round);
-        void saveEncounterState(false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+        void saveEncounterState(false, false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
       });
       document.querySelectorAll<HTMLButtonElement>("[data-enc-remove-condition]").forEach(function (button) {
         button.addEventListener("click", function () {
           if (!removeCondition(instance!, button.dataset.encRemoveCondition || "")) return;
-          void saveEncounterState(false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
+          void saveEncounterState(false, false).then(function () { void renderEncounterInstancePage(itemId, language, app); }).catch(function (error) { console.error(error); alert(tr(language, "stateError")); });
         });
       });
       document.querySelectorAll<HTMLButtonElement>("[data-enc-dice-pool]").forEach(function (button) {
@@ -994,7 +994,7 @@ export async function renderEncounterInstancePage(
             const roll = rollDice("1d" + (resource.diceSides || 6));
             state.current -= 1;
             instance!.resourceState[resource.id] = state;
-            void saveEncounterState(false).then(function () {
+            void saveEncounterState(false, false).then(function () {
               const output = document.querySelector<HTMLOutputElement>('[data-enc-dice-output="' + resource.id + '"]');
               if (output) output.textContent = formatDiceRoll(roll, "sum");
               const count = button.closest(".instance-resource")?.querySelector(".resource-label span");
