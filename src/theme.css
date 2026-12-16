@@ -1339,3 +1339,21 @@ body.map-popover-mode .mc-temp-hp-controls button { white-space: nowrap; }
   .encounter-batch-controls select { width: 100%; }
   .encounter-batch-controls { flex-wrap: wrap; }
 }
+
+
+/* Readable action and dice results on every sheet palette. */
+.ability-roll-result,
+.instance-shell .ability-roll-result,
+.sheet-customized .ability-roll-result {
+  display: block;
+  min-height: 2.6rem;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(220, 185, 107, .7) !important;
+  border-radius: 8px;
+  background: #17140f !important;
+  color: #fff4d8 !important;
+  font: 700 13px/1.45 var(--f-ui, system-ui, sans-serif);
+  text-shadow: none !important;
+  overflow-wrap: anywhere;
+}
