@@ -306,12 +306,10 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     }
     const creature = linked.creature;
     const theme = elementalTheme(creature);
-    const phases = creature.phases || [];
-    const phase = phases.find((item) => item.id === linked.phaseId) || phases[0];
-    const resources = (creature.resources || []).concat(phase?.resources || []);
-    const attributes = (creature.attributes || []).concat(phase?.attributes || []);
-    const abilities = (creature.abilities || []).concat(phase?.abilities || []);
-    const health = healthResource(creature, phase);
+    const resources = creature.resources || [];
+    const attributes = creature.attributes || [];
+    const abilities = creature.abilities || [];
+    const health = healthResource(creature);
     const healthState = health ? normalizeState(health, linked.state[health.id]) : null;
     const temporaryHp = number(linked.temporaryHp);
     const damageReduction = number(linked.damageReduction);
@@ -331,13 +329,17 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
         '</div></div><div class="mc-damage-type-control"><label><span>' + tr(language, "damageType") + '</span><select id="mc-damage-type">' + damageTypeOptions(language) + '</select></label></div><p class="mc-hint"><span>' + tr(language, "hint") + '</span><button type="button" class="mc-apply" data-act="apply">' + tr(language, "apply") + ' ⏎</button></p></section>'
       : '<p class="mc-message">' + tr(language, "noHealth") + '</p>';
 
-    const phaseBlock = "";
-    const resourceBlock = "";
-    const abilityBlock = "";
+    const resourceBlock = others.length
+      ? '<section class="mc-rule-section"><h3>' + tr(language, "resources") + '</h3><div class="mc-resource-list">' + others.map((resource) => resourceRow(language, resource, normalizeState(resource, linked.state[resource.id]), resources, linked.state, attributes || [])).join("") + '</div></section>'
+      : "";
+    const abilityBlock = abilities.length
+      ? '<section class="mc-rule-section"><h3>' + tr(language, "abilities") + '</h3><div class="mc-ability-list">' + abilities.map((ability) => abilityRow(language, ability, linked, resources)).join("") + '</div></section>'
+      : "";
+    const conditions = conditionBlock(language, linked);
 
     app.innerHTML = '<main class="mc-card element-' + theme + (theme === "custom" ? ' sheet-customized' : '') + '"' + (theme === "custom" ? ' style="' + sheetAppearanceVariables(creature.appearance, true) + '" data-sheet-background="' + esc(creature.appearance?.background || "dark") + '"' : "") + ' data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
       '<header class="mc-head">' + portrait(creature) + '<div class="mc-title"><span class="mc-element-tag">' + (theme === "custom" ? esc(creature.appearance?.symbol || "✧") : symbolFor(theme)) + ' ' + tr(language, theme) + '</span><h1 class="mc-name">' + esc(creature.name) + '</h1>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") + '</div></header>' +
-      '<div class="mc-ornament"><span></span><i>' + (creature.appearance?.symbol || symbolFor(theme)) + '</i><span></span></div>' + vitals +
+      '<div class="mc-ornament"><span></span><i>' + (creature.appearance?.symbol || symbolFor(theme)) + '</i><span></span></div>' + vitals + resourceBlock + conditions + abilityBlock +
       '<footer class="mc-foot"><button type="button" class="mc-sheet-button" data-act="sheet">' + tr(language, "fullSheet") + ' ↗</button></footer></div></main>';
     app.querySelectorAll<HTMLDetailsElement>(".mc-ability").forEach((element, index) => {
       const key = String(abilities[index]?.id || index);
