@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { barMarkup as bar, clockMarkup, symbolFor } from "./ui";
+import { barMarkup as bar, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 
 type Language = "pt" | "es" | "en";
 type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
@@ -158,18 +158,19 @@ async function mutateLinked(itemId: string, change: (draft: Draft, creature: Cre
   }
 }
 
-function elementalTheme(creature: Creature): "blood" | "death" | "knowledge" | "energy" {
-  if (creature.element === "blood" || creature.element === "death" || creature.element === "knowledge" || creature.element === "energy") return creature.element;
+function elementalTheme(creature: Creature): "blood" | "death" | "knowledge" | "energy" | "custom" {
+  if (creature.element === "blood" || creature.element === "death" || creature.element === "knowledge" || creature.element === "energy" || creature.element === "custom") return creature.element;
   if (creature.sheetPreset === "field") return "blood";
   if (creature.sheetPreset === "minimal") return "death";
   return "knowledge";
 }
 function portrait(creature: Creature): string {
   const theme = elementalTheme(creature);
+  const glyph = theme === "custom" ? (creature.appearance?.symbol || "✧") : symbolFor(theme);
   const inner = creature.imageUrl
     ? '<img src="' + esc(creature.imageUrl) + '" alt=""/>'
-    : '<span class="mc-portrait-glyph">' + symbolFor(theme) + '</span>';
-  return '<div class="mc-portrait">' + inner + '<i class="mc-portrait-gem">' + symbolFor(theme) + '</i></div>';
+    : '<span class="mc-portrait-glyph">' + esc(glyph) + '</span>';
+  return '<div class="mc-portrait">' + inner + '<i class="mc-portrait-gem">' + esc(glyph) + '</i></div>';
 }
 function resourceRow(language: Language, resource: Resource, state: ResourceState): string {
   const id = esc(resource.id);
@@ -264,8 +265,8 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     const resourceBlock = "";
     const abilityBlock = "";
 
-    app.innerHTML = '<main class="mc-card element-' + theme + '" data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
-      '<header class="mc-head">' + portrait(creature) + '<div class="mc-title"><span class="mc-element-tag">' + symbolFor(theme) + ' ' + tr(language, theme) + '</span><h1 class="mc-name">' + esc(creature.name) + '</h1>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") + '</div></header>' +
+    app.innerHTML = '<main class="mc-card element-' + theme + '"' + (theme === "custom" ? ' style="' + sheetAppearanceVariables(creature.appearance, true) + '"' : "") + ' data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
+      '<header class="mc-head">' + portrait(creature) + '<div class="mc-title"><span class="mc-element-tag">' + (theme === "custom" ? esc(creature.appearance?.symbol || "✧") : symbolFor(theme)) + ' ' + tr(language, theme) + '</span><h1 class="mc-name">' + esc(creature.name) + '</h1>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") + '</div></header>' +
       '<div class="mc-ornament"><span></span><i>' + (creature.appearance?.symbol || symbolFor(theme)) + '</i><span></span></div>' + vitals +
       '<footer class="mc-foot"><button type="button" class="mc-sheet-button" data-act="sheet">' + tr(language, "fullSheet") + ' ↗</button></footer></div></main>';
     app.querySelectorAll<HTMLDetailsElement>(".mc-ability").forEach((element, index) => {
