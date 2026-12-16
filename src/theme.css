@@ -1191,3 +1191,65 @@ body.map-popover-mode .mc-temp-hp-controls button { white-space: nowrap; }
   .resource-editor-head { flex-wrap: wrap; }
   .resource-kind-label { flex: 1 1 100%; }
 }
+
+
+/* Customizable identity: no built-in paranormal element is required. */
+.element-custom {
+  --element: #dcb96b;
+  --element-2: #8f6e32;
+  --element-3: #2d2416;
+  --element-dark: #211a11;
+  --element-glow: rgba(220, 185, 107, .34);
+  --element-paper: #211a11;
+  --element-ink: #fbf3e4;
+  --accent: #f0d28f;
+  --f-element: "Cinzel", Georgia, serif;
+  --element-size: 1;
+  --element-tracking: .035em;
+}
+.element-custom .element-portrait,
+.element-portrait.element-custom {
+  color: var(--element);
+  text-shadow: 0 0 26px var(--element-glow), 0 0 4px var(--element);
+}
+.element-choice.element-custom { border-style: dashed; }
+.element-choice.element-custom i { font-size: 25px; }
+.element-picker { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.element-custom.sheet-hero::after,
+.element-custom .instance-header::after,
+.sheet-customized.element-custom .sheet-hero::after,
+.sheet-customized.element-custom .instance-header::after { content: attr(data-glyph); }
+.sheet-customized .sheet-hero h2,
+.sheet-customized .instance-heading h1 { font-family: var(--sheet-font, var(--f-element, var(--f-display))); }
+.appearance-editor-panel .form-section-heading p { max-width: 720px; }
+@media (max-width: 600px) {
+  .element-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+
+.mc-card.sheet-customized { font-family: var(--sheet-font, var(--f-ui)); }
+.mc-card.sheet-customized[data-sheet-background="parchment"] {
+  color: #2e271d;
+  background: #e8dcc2;
+  border-radius: 17px;
+}
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-frame {
+  color: #2e271d;
+  border-color: color-mix(in srgb, var(--element) 58%, #73552b);
+  background: linear-gradient(180deg, #f1e6cf, #dfd0b3);
+  box-shadow: 0 12px 30px rgba(0,0,0,.34), inset 0 0 0 4px rgba(85,62,32,.12);
+}
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-name,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-damage-reduction strong,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-temp-hp-label strong,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-bar-text,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-apply { color: #2e271d; }
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-damage-reduction,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-temp-hp-controls input,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-adjust input {
+  color: #2e271d;
+  border-color: color-mix(in srgb, var(--element) 48%, #73552b);
+  background: rgba(255,255,255,.48);
+}
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-temp-hp-label,
+.mc-card.sheet-customized[data-sheet-background="parchment"] .mc-hint { color: #514431; }

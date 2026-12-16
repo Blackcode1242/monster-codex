@@ -1,9 +1,47 @@
 /** Small presentation helpers shared by the library, the sheets and the map popover. */
 
-export type ElementName = "blood" | "death" | "knowledge" | "energy";
+export type ElementName = "blood" | "death" | "knowledge" | "energy" | "custom";
 
 export function symbolFor(element?: string): string {
-  return element === "blood" ? "✹" : element === "death" ? "◒" : element === "energy" ? "ϟ" : "◉";
+  return element === "blood" ? "✹" : element === "death" ? "◒" : element === "energy" ? "ϟ" : element === "custom" ? "✧" : "◉";
+}
+
+
+export type SheetAppearanceSettings = {
+  symbol?: string;
+  accentColor?: string;
+  font?: string;
+  border?: string;
+  background?: string;
+};
+
+/** CSS variables shared by custom creature sheets, encounter views and token quick controls. */
+export function sheetAppearanceVariables(appearance: SheetAppearanceSettings | undefined, custom = false): string {
+  const requestedColor = appearance?.accentColor || "";
+  const color = /^#[0-9a-f]{6}$/i.test(requestedColor) ? requestedColor : "#dcb96b";
+  const fonts: Record<string, string> = {
+    cinzel:"Cinzel, Georgia, serif",
+    serif:"Georgia, Palatino Linotype, serif",
+    sans:"Inter, Arial, sans-serif",
+    fantasy:"Papyrus, fantasy",
+    mono:"ui-monospace, monospace"
+  };
+  const font = fonts[appearance?.font || "cinzel"] || fonts.cinzel;
+  const base = "--sheet-accent:" + color + ";--sheet-font:" + font;
+  if (!custom) return base;
+  const parchment = appearance?.background === "parchment";
+  return base +
+    ";--element:" + color +
+    ";--element-2:color-mix(in srgb, " + color + " 72%, #211a13)" +
+    ";--element-3:color-mix(in srgb, " + color + " 24%, #100d0b)" +
+    ";--element-dark:color-mix(in srgb, " + color + " 20%, #100d0b)" +
+    ";--element-glow:color-mix(in srgb, " + color + " 38%, transparent)" +
+    ";--element-paper:" + (parchment ? "#e8dcc2" : "color-mix(in srgb, " + color + " 12%, #17120f)") +
+    ";--element-ink:" + (parchment ? "#2e271d" : "#fbf3e4") +
+    ";--accent:" + color +
+    ";--f-element:" + font +
+    ";--element-size:1" +
+    ";--element-tracking:.035em";
 }
 
 function escapeText(value: unknown): string {
