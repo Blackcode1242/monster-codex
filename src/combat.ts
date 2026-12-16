@@ -180,9 +180,9 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
           const abilities = creature.abilities.length ? creature.abilities.map(function (ability) {
             const mode = ability.mode || "info";
             const uses = clamp(instance.abilityUses?.[ability.id] || 0);
-            const modeLabel = mode === "resource" ? tr(language, "resourceCost") : mode === "manual" ? tr(language, "manual") : tr(language, "passive");
+            const modeLabel = mode === "resource" ? tr(language, "resourceCost") : tr(language, "passive");
             let action = "";
-            if (mode === "manual") action = '<button class="combat-use-button" type="button" data-use-ability="' + esc(ability.id) + '" data-instance="' + esc(instance.id) + '">' + tr(language, "register") + '</button>';
+
             if (mode === "resource") {
               const resource = creature.resources.find(function (item) { return item.id === ability.resourceId; });
               action = resource ? '<button class="combat-use-button" type="button" data-use-ability="' + esc(ability.id) + '" data-instance="' + esc(instance.id) + '">' + tr(language, "use") + ' · ' + clamp(ability.cost) + ' ' + esc(resource.name) + '</button>' : "";
