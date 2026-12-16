@@ -309,9 +309,7 @@ export async function renderEncounterManager(
       let applied = 0;
       targetEncounter.entries.forEach(function (entry) {
         entry.instances.forEach(function (instance) {
-          const activePhase = (entry.template.phases || []).find(function (phase) { return phase.id === instance.phaseId; });
-          const phaseResources = activePhase?.resources || [];
-          const allResources = phaseResources.concat(entry.template.resources || []);
+          const allResources = entry.template.resources || [];
           const health = allResources.find(function (resource) { return resource.isHealth && resource.kind === "bar"; })
             || allResources.find(function (resource) { return resource.kind === "bar" && /^(pv|hp|vida|vitalidade|pontos?\s+de\s+vida|health)$/i.test(resource.name.trim()); })
             || allResources.find(function (resource) { return resource.kind === "bar"; });
@@ -422,7 +420,7 @@ export async function renderEncounterManager(
       const name = document.querySelector<HTMLInputElement>("#enc-name")?.value.trim() || "";
       if (!name) return;
       void persist(function (draft) {
-        const created: Encounter = { id:id(), name, status:"prepared", createdAt:Date.now(), entries:[] };
+        const created: Encounter = { id:id(), name, status:"prepared", createdAt:Date.now(), round:1, entries:[] };
         draft.encounters.unshift(created);
         selectedId = created.id;
       }).then(function () { document.querySelector<HTMLDialogElement>("#enc-create-dialog")?.close(); });
@@ -661,7 +659,7 @@ export async function renderEncounterManager(
 
       const entry: EncounterEntry = {
         id:id(), templateId:creature.id, template:clone(creature), quantity:1,
-        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{}, phaseId:creature.phases?.[0]?.id }]
+        instances:[{ id:id(), tokenId:token.id, resourceState:initialResources(creature), abilityUses:{}, activeConditions:[] }]
       };
       const instanceId = entry.instances[0].id;
       const latest = await readSceneData();
