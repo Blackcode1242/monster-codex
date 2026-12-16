@@ -158,7 +158,7 @@ function initialResources(creature: CreatureRecord): Record<string, ResourceStat
 function freshInstances(entry: EncounterEntry, quantity: number): EncounterInstance[] {
   const result: EncounterInstance[] = [];
   for (let i = 0; i < quantity; i += 1) {
-    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id, temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.value) || 0) });
+    result.push({ id: id(), resourceState: initialResources(entry.template), abilityUses: {}, phaseId: entry.template.phases?.[0]?.id, temporaryHp:0, damageReduction:Math.max(0, Number(entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0) || 0) });
   }
   return result;
 }
@@ -313,7 +313,7 @@ export async function renderEncounterManager(
           const current = Number.isFinite(currentValue) ? Math.max(0, currentValue) : Math.max(0, health.current);
           const maximum = Number.isFinite(maximumValue) ? Math.max(0, maximumValue) : Math.max(0, health.maximum);
           const temporary = Number.isFinite(Number(instance.temporaryHp)) ? Math.max(0, Number(instance.temporaryHp)) : 0;
-          const reduction = Math.max(0, Number(instance.damageReduction ?? entry.template.damageReduction?.value) || 0);
+          const reduction = Math.max(0, Number(instance.damageReduction ?? (entry.template.damageReduction?.enabled ? entry.template.damageReduction.value : 0)) || 0);
           const effectiveDamage = Math.max(0, damage - reduction);
           const absorbed = Math.min(temporary, effectiveDamage);
           const remaining = effectiveDamage - absorbed;
@@ -738,10 +738,11 @@ export async function renderEncounterInstancePage(
       : '<p class="collection-empty">' + tr(language, "noneAbilities") + '</p>';
 
     const element = elementTheme(creature.element, creature.sheetPreset);
-    const damageReduction = Math.max(0, Number(instance.damageReduction ?? creature.damageReduction?.value) || 0);
+    const damageReduction = Math.max(0, Number(instance.damageReduction ?? (creature.damageReduction?.enabled ? creature.damageReduction.value : 0)) || 0);
     const temporaryHp = Math.max(0, Number(instance.temporaryHp) || 0);
     const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div></section>';
-    const appearanceStyle = 'style="--sheet-accent:' + (/^#[0-9a-f]{6}$/i.test(creature.appearance?.accentColor || "") ? creature.appearance!.accentColor : "#dcb96b") + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
+    const sheetFonts: Record<string, string> = { cinzel:'"Cinzel", Georgia, serif', serif:'Georgia, "Palatino Linotype", serif', sans:'Inter, Arial, sans-serif', fantasy:'Papyrus, fantasy', mono:'ui-monospace, monospace' };
+    const appearanceStyle = 'style="--sheet-accent:' + (/^#[0-9a-f]{6}$/i.test(creature.appearance?.accentColor || "") ? creature.appearance!.accentColor : "#dcb96b") + ';--sheet-font:' + (sheetFonts[creature.appearance?.font || "cinzel"] || sheetFonts.cinzel) + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
     app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || "") + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
