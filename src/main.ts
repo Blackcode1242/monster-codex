@@ -519,7 +519,7 @@ function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" 
   document.querySelector<HTMLElement>("#dialog-title")!.textContent = mode === "duplicate" ? tr("editorDuplicate") : mode === "template" ? tr("editorTemplate") : creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
-  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const }, v); }) : [];
+  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const, actionType:"action" as const }, v); }) : [];
   draftConditions = creature ? creature.conditions.map(function (v) { return Object.assign({}, v); }) : [];
   renderCollections();
   renderPortraitPreview();
