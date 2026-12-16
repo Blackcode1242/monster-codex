@@ -322,7 +322,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
           const found = await OBR.scene.items.getItems([itemId]);
           const token = found[0];
           if (!token) throw new Error("Token not found");
-          if (token.metadata[INSTANCE_KEY] !== undefined && !confirm("Este token já possui uma ficha vinculada. Substituir?")) return;
+          if (obj(token.metadata)[INSTANCE_KEY] !== undefined && !confirm("Este token já possui uma ficha vinculada. Substituir?")) return;
           const linked = {
             schemaVersion:1,
             instanceId:newInstanceId(),
