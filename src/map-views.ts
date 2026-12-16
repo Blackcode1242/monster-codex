@@ -70,7 +70,9 @@ function normalizeCreature(raw: unknown): Creature {
   const phases = Array.isArray(source.phases) ? source.phases.map(obj) : [];
   const resources = [...(Array.isArray(source.resources) ? source.resources as Resource[] : []), ...phases.flatMap((phase) => Array.isArray(phase.resources) ? phase.resources as Resource[] : [])];
   const unique = Array.from(new Map(resources.filter((resource) => resource && typeof resource.id === "string").map((resource) => [resource.id, resource])).values());
-  return Object.assign({}, source, { resources:unique }) as unknown as Creature;
+  const normalized = Object.assign({}, source, { resources:unique }) as Record<string, unknown>;
+  delete normalized.conditions;
+  return normalized as unknown as Creature;
 }
 function healthResource(creature: Creature): Resource | null {
   const resources = Array.isArray(creature.resources) ? creature.resources : [];
