@@ -23,6 +23,7 @@ const LEGACY_BOARD_POPOVER_ID = EXTENSION_ID + "/combat-board-popover";
 const copy: Record<Language, Record<string, string>> = {
   pt: {
     close:"Fechar", damage:"Dano / cura", apply:"Aplicar", noHealth:"Nenhuma barra de vida definida nesta ficha.",
+    linkTitle:"Vincular criatura a este token", chooseCreature:"Escolha uma ficha da biblioteca", linkToken:"Vincular ficha", noLibrary:"Sua biblioteca está vazia. Cadastre uma criatura antes de vincular.", linkSuccess:"Ficha vinculada ao token.",
     notFound:"Não foi possível encontrar esta criatura vinculada.", noScene:"Abra uma cena do Owlbear para usar os controles do mapa.",
     gmOnly:"Os controles de combate são exclusivos do Mestre.", failed:"Não foi possível salvar a alteração.",
     resources:"Recursos", abilities:"Habilidades", passive:"Passiva", manual:"Uso manual", spend:"Consome recurso",
@@ -32,6 +33,7 @@ const copy: Record<Language, Record<string, string>> = {
   },
   es: {
     close:"Cerrar", damage:"Daño / curación", apply:"Aplicar", noHealth:"No hay una barra de vida definida en esta ficha.",
+    linkTitle:"Vincular criatura a este token", chooseCreature:"Elige una ficha de la biblioteca", linkToken:"Vincular ficha", noLibrary:"Tu biblioteca está vacía. Registra una criatura antes de vincularla.", linkSuccess:"Ficha vinculada al token.",
     notFound:"No se pudo encontrar esta criatura vinculada.", noScene:"Abre una escena de Owlbear para usar los controles del mapa.",
     gmOnly:"Los controles de combate son exclusivos del Director.", failed:"No se pudo guardar el cambio.",
     resources:"Recursos", abilities:"Habilidades", passive:"Pasiva", manual:"Uso manual", spend:"Consume recurso",
@@ -41,6 +43,7 @@ const copy: Record<Language, Record<string, string>> = {
   },
   en: {
     close:"Close", damage:"Damage / healing", apply:"Apply", noHealth:"No health bar has been configured for this sheet.",
+    linkTitle:"Link a creature to this token", chooseCreature:"Choose a sheet from your library", linkToken:"Link sheet", noLibrary:"Your library is empty. Create a creature before linking it.", linkSuccess:"Sheet linked to token.",
     notFound:"Could not find this linked creature.", noScene:"Open an Owlbear scene to use map controls.",
     gmOnly:"Combat controls are Game Master only.", failed:"Could not save the change.",
     resources:"Resources", abilities:"Abilities", passive:"Passive", manual:"Manual use", spend:"Spends resource",
@@ -201,7 +204,16 @@ function abilityRow(language: Language, ability: Ability, creature: Creature, li
     (ability.description ? '<p>' + esc(ability.description) + '</p>' : "") + action + '</details>';
 }
 
-export async function renderMapTokenPopover(itemId: string, language: Language, app: HTMLDivElement): Promise<void> {
+function newInstanceId(): string { return crypto.randomUUID ? crypto.randomUUID() : "mc-" + Date.now() + Math.random().toString(36).slice(2); }
+function initialResourceState(creature: Creature): Record<string, ResourceState> {
+  const state: Record<string, ResourceState> = {};
+  (creature.resources || []).forEach((resource) => {
+    state[resource.id] = { current:resource.current, maximum:resource.maximum, value:resource.value || "", enabled:Boolean(resource.enabled) };
+  });
+  return state;
+}
+
+export async function renderMapTokenPopover(itemId: string, language: Language, app: HTMLDivElement, library: Creature[] = []): Promise<void> {
   if (!OBR.isReady || !(await OBR.scene.isReady())) { app.innerHTML = '<main class="mc-card"><p class="mc-message">' + tr(language, "noScene") + '</p></main>'; return; }
   if (await OBR.player.getRole() !== "GM") { app.innerHTML = '<main class="mc-card"><p class="mc-message">' + tr(language, "gmOnly") + '</p></main>'; return; }
 
@@ -210,7 +222,20 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
 
   async function paint(): Promise<void> {
     const linked = await getLinkedToken(itemId);
-    if (!linked) { app.innerHTML = '<main class="mc-card"><p class="mc-message">' + tr(language, "notFound") + '</p></main>'; return; }
+    if (!linked) {
+      const found = await OBR.scene.items.getItems([itemId]);
+      const token = found[0] as unknown as Record<string, unknown> | undefined;
+      if (!token || token.layer !== "CHARACTER") {
+        app.innerHTML = '<main class="mc-card"><p class="mc-message">' + tr(language, "notFound") + '</p></main>';
+        return;
+      }
+      const options = library.map((creature) => '<option value="' + esc(creature.id) + '">' + esc(creature.name) + (creature.system ? ' · ' + esc(creature.system) : '') + '</option>').join("");
+      app.innerHTML = '<main class="mc-card mc-link-card"><header class="mc-head"><div class="mc-title"><span class="mc-element-tag">MONSTER CODEX</span><h1 class="mc-name">' + esc(String(token.name || "Token")) + '</h1><p>' + tr(language, "linkTitle") + '</p></div></header>' +
+        (library.length
+          ? '<label class="mc-link-field"><span>' + tr(language, "chooseCreature") + '</span><select id="mc-creature-choice"><option value="">—</option>' + options + '</select></label><button type="button" class="mc-link-button" data-act="link">' + tr(language, "linkToken") + '</button>'
+          : '<p class="mc-message">' + tr(language, "noLibrary") + '</p>') + '</main>';
+      return;
+    }
     const creature = linked.creature;
     const theme = elementalTheme(creature);
     const phases = creature.phases || [];
@@ -249,7 +274,7 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
       : "";
 
     app.innerHTML = '<main class="mc-card element-' + theme + '" data-element="' + theme + '"><div class="mc-frame"><i class="mc-corner tl"></i><i class="mc-corner tr"></i><i class="mc-corner bl"></i><i class="mc-corner br"></i>' +
-      '<header class="mc-head">' + portrait(creature) + '<div class="mc-title"><span class="mc-element-tag">' + symbolFor(theme) + ' ' + tr(language, theme) + '</span><h1 class="mc-name">' + esc(creature.name) + '</h1>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") + '</div><button type="button" class="mc-close" data-act="close" title="' + tr(language, "close") + '">×</button></header>' +
+      '<header class="mc-head">' + portrait(creature) + '<div class="mc-title"><span class="mc-element-tag">' + symbolFor(theme) + ' ' + tr(language, theme) + '</span><h1 class="mc-name">' + esc(creature.name) + '</h1>' + (subtitle ? '<p>' + esc(subtitle) + '</p>' : "") + '</div></header>' +
       '<div class="mc-ornament"><span></span><i>' + symbolFor(theme) + '</i><span></span></div>' + vitals + phaseBlock + resourceBlock + abilityBlock +
       '<footer class="mc-foot"><button type="button" class="mc-sheet-button" data-act="sheet">' + tr(language, "fullSheet") + ' ↗</button></footer></div></main>';
     app.querySelectorAll<HTMLDetailsElement>(".mc-ability").forEach((element, index) => {
@@ -288,7 +313,35 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-act]");
     if (!target) return;
     const act = target.dataset.act;
-    if (act === "close") { void OBR.popover.close(EXTENSION_ID + "/token-popover/" + itemId); return; }
+    if (act === "link") {
+      const choice = app.querySelector<HTMLSelectElement>("#mc-creature-choice")?.value || "";
+      const creature = library.find((item) => item.id === choice);
+      if (!creature) return;
+      void (async () => {
+        try {
+          const found = await OBR.scene.items.getItems([itemId]);
+          const token = found[0];
+          if (!token) throw new Error("Token not found");
+          if (token.metadata[INSTANCE_KEY] !== undefined && !confirm("Este token já possui uma ficha vinculada. Substituir?")) return;
+          const linked = {
+            schemaVersion:1,
+            instanceId:newInstanceId(),
+            template:JSON.parse(JSON.stringify(creature)) as Creature,
+            resourceState:initialResourceState(creature),
+            phaseId:creature.phases?.[0]?.id
+          };
+          await OBR.scene.items.updateItems([token], (drafts) => {
+            for (const draft of drafts) draft.metadata[INSTANCE_KEY] = linked;
+          });
+          await OBR.notification.show(tr(language, "linkSuccess"), "SUCCESS");
+          await paint();
+        } catch (error) {
+          console.error("Monster Codex: token linking failed.", error);
+          await OBR.notification.show(tr(language, "failed"), "ERROR");
+        }
+      })();
+      return;
+    }
     if (act === "sheet") { void openFullSheet(itemId); return; }
     if (act === "delta") { void adjustHealth(Number(target.dataset.delta)); return; }
     if (act === "apply") { const input = app.querySelector<HTMLInputElement>("#mc-adjust"); void adjustHealth(Number(input?.value || 0)); return; }
