@@ -6,7 +6,7 @@ import { renderMapTokenPopover, removeLegacyCombatPanel } from "./map-views";
 import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { setupMapHealthHud } from "./map-hud";
 import { rollDice, formatDiceRoll } from "./dice";
-import { normalizeDamageDefense, formatDamageTypes, parseDamageTypes, damageTypeLabel, type DamageDefenseProfile } from "./rules";
+import { normalizeDamageDefense, formatDamageTypes, parseDamageTypes, damageTypeLabel, damageTypeOptions, type DamageDefenseProfile } from "./rules";
 import { executeAbility, evaluateCalculatedValue, normalizeCondition, normalizeActiveConditions, applyCondition, removeCondition, type ConditionDefinition, type ActiveCondition } from "./rules-engine";
 
 type Language = "pt" | "es" | "en";
