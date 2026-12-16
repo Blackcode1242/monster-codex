@@ -187,7 +187,6 @@ export async function renderCombatPanel(language: Language, onBack: () => void):
             }
             return '<article class="combat-ability"><div><strong>' + esc(ability.name) + '</strong><small>' + modeLabel + (uses ? ' · ' + tr(language, "uses") + ': ' + uses : "") + '</small><p>' + esc(ability.description || "") + '</p></div>' + action + '</article>';
           }).join("") : '<p class="combat-muted">' + tr(language, "noAbilities") + '</p>';
-          const phaseControl = "";
           const attributes = creature.attributes?.length ? '<div class="combat-attributes">' + creature.attributes.map(function (item) { return '<span><small>' + esc(item.label) + '</small><strong>' + esc(item.value) + '</strong></span>'; }).join("") + '</div>' : "";
           details = '<div class="combat-expanded"><div class="combat-detail-grid"><section><h3>' + tr(language, "resources") + '</h3><div class="combat-resources">' + resources + '</div></section><section><h3>' + tr(language, "abilities") + '</h3><div class="combat-abilities">' + abilities + '</div></section></div>' + (attributes ? '<section class="combat-attribute-section"><h3>' + tr(language, "attributes") + '</h3>' + attributes + '</section>' : '') + '<div class="combat-save-row"><button type="button" class="button button-primary" data-save-instance="' + esc(instance.id) + '">' + tr(language, "save") + '</button></div></div>';
         }
