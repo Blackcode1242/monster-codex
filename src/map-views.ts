@@ -5,9 +5,9 @@ type Language = "pt" | "es" | "en";
 type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
 type Ability = { id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number };
 type Phase = { id: string; name: string; description: string; resources?: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[] };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string }; damageReduction?: { enabled?: boolean; value?: number }; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number };
+type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
 type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
@@ -115,7 +115,7 @@ async function getLinkedToken(itemId: string): Promise<LinkedToken | null> {
     return null;
   }
   if (!raw.template || typeof raw.template !== "object") return null;
-  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp), damageReduction:number(raw.damageReduction ?? obj(raw.template).damageReduction && obj(obj(raw.template).damageReduction).value) };
+  return { item, creature:raw.template as Creature, state:obj(raw.resourceState) as Record<string, ResourceState>, phaseId:typeof raw.phaseId === "string" ? raw.phaseId : undefined, abilityUses:usesOf(raw.abilityUses), temporaryHp:number(raw.temporaryHp), damageReduction:number(raw.damageReduction ?? obj(obj(raw.template).damageReduction).value) };
 }
 
 /** Applies a change to the linked creature, wherever its state lives (encounter instance or the token itself). */
@@ -323,7 +323,9 @@ export async function renderMapTokenPopover(itemId: string, language: Language, 
             instanceId:newInstanceId(),
             template:JSON.parse(JSON.stringify(creature)) as Creature,
             resourceState:initialResourceState(creature),
-            phaseId:creature.phases?.[0]?.id
+            phaseId:creature.phases?.[0]?.id,
+            temporaryHp:0,
+            damageReduction:number(creature.damageReduction?.value)
           };
           await OBR.scene.items.updateItems([token], (drafts) => {
             for (const draft of drafts) draft.metadata[INSTANCE_KEY] = linked;
