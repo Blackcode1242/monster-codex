@@ -939,6 +939,24 @@ async function openInstancePage(itemId: string): Promise<void> {
     };
 
     if (editable) {
+      const syncLinkedField = function (input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): void {
+        const id = input.dataset.resourceId || "";
+        const resource = template.resources.find(function (item) { return item.id === id; });
+        if (resource) {
+          const state = Object.assign({}, linked.resourceState[id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled });
+          const field = input.dataset.field || "";
+          if (field === "current" || field === "maximum") state[field] = num(input.value);
+          else if (field === "value") state.value = input.value;
+          else if (field === "enabled") state.enabled = (input as HTMLInputElement).checked;
+          linked.resourceState[id] = state;
+        }
+      };
+      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-resource-id]").forEach(function (input) {
+        input.addEventListener("input", function () { syncLinkedField(input); });
+        input.addEventListener("change", function () { syncLinkedField(input); });
+      });
+      document.querySelector<HTMLInputElement>("[data-instance-temporary-hp]")?.addEventListener("input", function (input) { linked.temporaryHp = num((input.currentTarget as HTMLInputElement).value); });
+      document.querySelector<HTMLInputElement>("[data-instance-damage-reduction]")?.addEventListener("input", function (input) { linked.damageReduction = num((input.currentTarget as HTMLInputElement).value); });
       document.querySelector<HTMLButtonElement>("#instance-save")?.addEventListener("click", function () {
         void saveLinked().then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
       });
