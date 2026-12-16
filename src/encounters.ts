@@ -788,6 +788,86 @@ export async function renderEncounterInstancePage(
       };
       document.querySelector<HTMLButtonElement>("#enc-instance-save")?.addEventListener("click", function () { void saveEncounterState(false); });
       document.querySelector<HTMLButtonElement>("#enc-activate-phase")?.addEventListener("click", function () { void saveEncounterState(true); });
+      document.querySelector<HTMLButtonElement>("#enc-instance-unlink")?.addEventListener("click", async function () {
+        if (!confirm(tr(language, "unlinkConfirm"))) return;
+        try {
+          const latest = await readSceneData();
+          let match: EncounterInstance | undefined;
+          latest.encounters.forEach(function (candidate) {
+            candidate.entries.forEach(function (entry) {
+              const foundInstance = entry.instances.find(function (current) { return current.id === binding.instanceId; });
+              if (foundInstance) match = foundInstance;
+            });
+          });
+          if (!match) return;
+          match.tokenId = undefined;
+          await OBR.scene.items.updateItems([token], function (drafts) {
+            drafts.forEach(function (item) { delete item.metadata[INSTANCE_KEY]; });
+          });
+          await writeSceneData(latest);
+          alert(tr(language, "unbindOk"));
+          void OBR.modal.close(EXTENSION_ID + "/instance-sheet");
+        } catch (error) { console.error(error); alert(tr(language, "stateError")); }
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-enc-ability]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          const currentPhase = (creature.phases || []).find(function (candidate) { return candidate.id === instance.phaseId; }) || (creature.phases || [])[0];
+          const ability = (creature.abilities || []).concat(currentPhase?.abilities || []).find(function (candidate) { return candidate.id === button.dataset.encAbility; });
+          if (!ability) return;
+          if (ability.mode === "roll") {
+            try {
+              const rolled = rollDice(ability.rollFormula || "1d20", Number(ability.rollBonus) || 0);
+              const output = document.querySelector<HTMLOutputElement>('[data-enc-roll-output="' + ability.id + '"]');
+              if (output) output.textContent = formatDiceRoll(rolled, ability.rollOutput || "sum");
+            } catch { alert(tr(language, "rollError")); }
+            return;
+          }
+          void (async function () {
+            try {
+              const latest = await readSceneData();
+              let foundEncounter: Encounter | undefined, foundEntry: EncounterEntry | undefined, foundInstance: EncounterInstance | undefined;
+              latest.encounters.forEach(function (candidateEncounter) {
+                candidateEncounter.entries.forEach(function (candidateEntry) {
+                  const current = candidateEntry.instances.find(function (candidateInstance) { return candidateInstance.id === binding.instanceId; });
+                  if (current) { foundEncounter = candidateEncounter; foundEntry = candidateEntry; foundInstance = current; }
+                });
+              });
+              if (!foundEncounter || !foundEntry || !foundInstance) return;
+              const livePhase = (foundEntry.template.phases || []).find(function (candidate) { return candidate.id === foundInstance!.phaseId; }) || (foundEntry.template.phases || [])[0];
+              const allResources = (foundEntry.template.resources || []).concat(livePhase?.resources || []);
+              const states = foundInstance.resourceState || (foundInstance.resourceState = {});
+              const valueOf = function (resource: CreatureRecord["resources"][number]): ResourceState {
+                return states[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
+              };
+              if (ability.mode === "resource") {
+                const resource = allResources.find(function (candidate) { return candidate.id === ability.resourceId; });
+                if (!resource) return;
+                const state = valueOf(resource), cost = Math.max(0, Number(ability.cost) || 0);
+                if (resource.kind === "bar" || resource.kind === "clock") { if (state.current < cost) return; state.current -= cost; }
+                else { const current = Math.max(0, Number(state.value) || 0); if (current < cost) return; state.value = String(current - cost); }
+                states[resource.id] = state;
+              } else if (ability.mode === "effect") {
+                const amount = Math.max(0, Number(ability.effectValue) || 0);
+                if (ability.effectTarget === "temporaryHp") {
+                  foundInstance.temporaryHp = ability.effectOperation === "set" ? amount : Math.max(0, Number(foundInstance.temporaryHp) || 0) + amount;
+                } else if (ability.effectTarget === "damageReduction") {
+                  foundInstance.damageReduction = ability.effectOperation === "set" ? amount : Math.max(0, Number(foundInstance.damageReduction ?? foundEntry.template.damageReduction?.value) || 0) + amount;
+                } else {
+                  const resource = allResources.find(function (candidate) { return candidate.id === ability.effectResourceId; });
+                  if (!resource) return;
+                  const state = valueOf(resource);
+                  if (ability.effectOperation === "toggle" && resource.kind === "toggle") state.enabled = !state.enabled;
+                  else if (resource.kind === "bar" || resource.kind === "clock") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, ability.effectOperation === "set" ? amount : state.current + amount));
+                  else if (resource.kind === "number") state.value = String(Math.max(0, ability.effectOperation === "set" ? amount : (Number(state.value) || 0) + amount));
+                  states[resource.id] = state;
+                }
+              }
+              await writeSceneData(latest);
+              await renderEncounterInstancePage(itemId, language, app);
+            } catch (error) { console.error(error); alert(tr(language, "stateError")); }
+          })();
+        });
+      });
     }
     return true;
   } catch (error) {
