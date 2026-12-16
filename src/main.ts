@@ -171,7 +171,7 @@ const extra: Record<Language, Record<string, string>> = {
    
     linkedState:"Estado associado", stateValue:"Valor do estado", stateOptions:"Opções do seletor", stateOptionsHint:"Normal, Alerta, Exposto", initialState:"Estado inicial", calculatedFormula:"Fórmula calculada", calculatedHelp:"Use @{ID do recurso} ou @{nome do atributo}, com +, -, *, / e parênteses.",
     roundDecrement:"Redução por rodada", diceSides:"Faces do dado", trigger:"Gatilho", triggerManual:"Manual", triggerRoundStart:"Início da rodada", triggerRoundEnd:"Fim da rodada", none:"Nenhum", effectCondition:"Aplicar condição",
-    activeConditions:"Condições ativas", noActiveConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover condição", roundsShort:"rod.", rollOneDie:"Rolar e gastar 1 dado", dicePoolEmpty:"Não há dados restantes.",
+    activeConditions:"Condições ativas", noActiveConditions:"Nenhuma condição ativa.", applyCondition:"Aplicar condição", removeCondition:"Remover condição", roundsShort:"rod.", rollOneDie:"Rolar e gastar 1 dado", rollWaiting:"Aguardando rolagem.", dicePoolEmpty:"Não há dados restantes.",
     charges:"Cargas", countdown:"Contador regressivo", dicePool:"Reserva de dados", calculated:"Valor calculado", state:"Seletor de estado"
   },
   es: {
@@ -189,7 +189,7 @@ const extra: Record<Language, Record<string, string>> = {
     
     linkedState:"Estado asociado", stateValue:"Valor del estado", stateOptions:"Opciones del selector", stateOptionsHint:"Normal, Alerta, Expuesto", initialState:"Estado inicial", calculatedFormula:"Fórmula calculada", calculatedHelp:"Usa @{ID del recurso} o @{nombre del atributo}, con +, -, *, / y paréntesis.",
     roundDecrement:"Reducción por ronda", diceSides:"Caras del dado", trigger:"Disparador", triggerManual:"Manual", triggerRoundStart:"Inicio de ronda", triggerRoundEnd:"Fin de ronda", none:"Ninguno", effectCondition:"Aplicar condición",
-    activeConditions:"Condiciones activas", noActiveConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar condición", roundsShort:"rondas", rollOneDie:"Tirar y gastar 1 dado", dicePoolEmpty:"No quedan dados.",
+    activeConditions:"Condiciones activas", noActiveConditions:"No hay condiciones activas.", applyCondition:"Aplicar condición", removeCondition:"Quitar condición", roundsShort:"rondas", rollOneDie:"Tirar y gastar 1 dado", rollWaiting:"Esperando tirada.", dicePoolEmpty:"No quedan dados.",
     charges:"Cargas", countdown:"Cuenta regresiva", dicePool:"Reserva de dados", calculated:"Valor calculado", state:"Selector de estado"
   },
   en: {
@@ -207,7 +207,7 @@ const extra: Record<Language, Record<string, string>> = {
     
     linkedState:"Linked state", stateValue:"State value", stateOptions:"Selector options", stateOptionsHint:"Normal, Alert, Exposed", initialState:"Initial state", calculatedFormula:"Calculated formula", calculatedHelp:"Use @{resource ID} or @{attribute name}, with +, -, *, / and parentheses.",
     roundDecrement:"Decrease per round", diceSides:"Die sides", trigger:"Trigger", triggerManual:"Manual", triggerRoundStart:"Round start", triggerRoundEnd:"Round end", none:"None", effectCondition:"Apply condition",
-    activeConditions:"Active conditions", noActiveConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove condition", roundsShort:"rnd.", rollOneDie:"Roll and spend 1 die", dicePoolEmpty:"No dice remaining.",
+    activeConditions:"Active conditions", noActiveConditions:"No active conditions.", applyCondition:"Apply condition", removeCondition:"Remove condition", roundsShort:"rnd.", rollOneDie:"Roll and spend 1 die", rollWaiting:"Waiting for roll.", dicePoolEmpty:"No dice remaining.",
     charges:"Charges", countdown:"Countdown", dicePool:"Dice pool", calculated:"Calculated value", state:"State selector"
   }
 };
@@ -325,6 +325,10 @@ function storeLanguage(value: Language): void { lang = value; try { localStorage
 function render(): void {
   const app = document.querySelector<HTMLDivElement>("#app");
   if (!app) return;
+  if (!canManageCreatures) {
+    app.innerHTML = '<main class="codex-shell"><section class="empty-state"><h3>Somente o Mestre</h3></section></main>';
+    return;
+  }
   const categories = Array.from(new Set(creatures.map(function (c) { return c.category.trim(); }).filter(Boolean))).sort();
   if (selectedCategory !== "Todas" && categories.indexOf(selectedCategory) < 0) selectedCategory = "Todas";
   const visible = creatures.filter(function (c) {
@@ -691,7 +695,7 @@ function damageDefenseMarkup(profile: DamageDefenseProfile, compact = false): st
 function abilityButton(ability: Ability, prefix = "instance"): string {
   if (ability.mode !== "resource" && ability.mode !== "roll" && ability.mode !== "effect") return "";
   return '<button type="button" class="ability-action-button" data-' + prefix + '-ability="' + esc(ability.id) + '">' + tr("useAbility") + '</button>' +
-    '<output class="ability-roll-result" data-action-output="' + esc(ability.id) + '" aria-live="polite">Aguardando execução.</output>';
+    '<output class="ability-roll-result" data-action-output="' + esc(ability.id) + '" aria-live="polite">Aguardando rolagem.</output>';
 }
 
 function duplicateCreature(source: Creature): void {
@@ -830,7 +834,7 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
         : '<div class="instance-read-value">' + esc(state.value || "—") + '</div>';
     } else if (counted) {
       controls = editable ? '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>' : '<div class="instance-read-value">' + showResource(r, state) + '</div>';
-      if (editable && r.kind === "dicePool") controls += '<button type="button" class="button button-quiet dice-pool-roll" data-resource-roll="' + esc(r.id) + '">' + tr("rollOneDie") + ' · d' + (r.diceSides || 6) + '</button><output class="ability-roll-result" data-resource-roll-output="' + esc(r.id) + '"></output>';
+      if (editable && r.kind === "dicePool") controls += '<button type="button" class="button button-quiet dice-pool-roll" data-resource-roll="' + esc(r.id) + '">' + tr("rollOneDie") + ' · d' + (r.diceSides || 6) + '</button><output class="ability-roll-result" data-resource-roll-output="' + esc(r.id) + '">Aguardando rolagem.</output>';
     } else if (r.kind === "calculated") {
       controls = '<small class="field-help">' + tr("calculatedHelp") + '</small>';
     } else if (!editable) {
@@ -851,7 +855,7 @@ function renderInstance(linked: LinkedInstance, editable: boolean): string {
 
   const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr("effectTemporaryHp") + '<input type="number" min="0" data-instance-temporary-hp value="' + num(linked.temporaryHp) + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr("damageReduction") + '<input type="number" min="0" data-instance-damage-reduction value="' + num(linked.damageReduction ?? (c.damageReduction.enabled ? c.damageReduction.value : 0)) + '" ' + (editable ? "" : "disabled") + '/></label></div>' + damageDefenseMarkup(c.damageDefense) + '</section>';
   const appearance = sheetPresentation(c);
-  return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header" data-glyph="' + esc(c.appearance.symbol) + '">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + conditionSection + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
+  return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header" data-glyph="' + esc(c.appearance.symbol) + '">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
 
 async function openInstancePage(itemId: string): Promise<void> {
