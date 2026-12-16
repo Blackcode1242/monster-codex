@@ -262,7 +262,7 @@ function normalizeAbility(value: unknown): Ability {
   return {
     id:text(row.id) || createId(), name:text(row.name), description:text(row.description), mode,
     resourceId:text(row.resourceId), cost:num(row.cost),
-    rollFormula:text(row.rollFormula) || "1d20", rollOutput:row.rollOutput === "individual" ? "individual" : "sum", rollBonus:num(row.rollBonus),
+    rollFormula:text(row.rollFormula), rollOutput:row.rollOutput === "individual" ? "individual" : "sum", rollBonus:num(row.rollBonus),
     effectTarget, effectResourceId:text(row.effectResourceId), effectOperation, effectValue:num(row.effectValue),
     conditionId:text(row.conditionId), effectDurationRounds:Math.max(0, num(row.effectDurationRounds)),
     trigger:row.trigger === "roundStart" || row.trigger === "roundEnd" ? row.trigger : "manual",
@@ -507,7 +507,7 @@ function openEditor(creature?: Creature, mode: "new" | "duplicate" | "template" 
   document.querySelector<HTMLElement>("#dialog-title")!.textContent = mode === "duplicate" ? tr("editorDuplicate") : mode === "template" ? tr("editorTemplate") : creature ? tr("editorEdit") : tr("editorNew");
   draftAttributes = creature ? creature.attributes.map(function (v) { return Object.assign({}, v); }) : [];
   draftResources = creature ? creature.resources.map(function (v) { return Object.assign({}, v); }) : (mode === "template" ? [{ id:createId(), name:tr("healthResourceName"), kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:true }] : []);
-  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"1d20", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const }, v); }) : [];
+  draftAbilities = creature ? creature.abilities.map(function (v) { return Object.assign({ mode:"info" as const, resourceId:"", cost:0, rollFormula:"", rollOutput:"sum" as const, rollBonus:0, effectTarget:"resource" as const, effectResourceId:"", effectOperation:"add" as const, effectValue:0, trigger:"manual" as const, target:"self" as const }, v); }) : [];
   draftConditions = creature ? creature.conditions.map(function (v) { return Object.assign({}, v); }) : [];
   renderCollections();
   renderPortraitPreview();
@@ -574,7 +574,7 @@ function renderCollections(): void {
       (v.effectTarget === "resource" ? '<label>' + tr("effectResource") + '<select data-ability-effect-resource data-index="' + i + '">' + effectResourceOptions + '</select></label>' : "") +
       (v.effectTarget !== "condition" ? '<label>' + tr("effectOperation") + '<select data-ability-effect-operation data-index="' + i + '"><option value="add" ' + (v.effectOperation === "add" ? "selected" : "") + '>' + tr("effectAdd") + '</option><option value="set" ' + (v.effectOperation === "set" ? "selected" : "") + '>' + tr("effectSet") + '</option>' + (v.effectTarget === "resource" ? '<option value="toggle" ' + (v.effectOperation === "toggle" ? "selected" : "") + '>' + tr("effectToggle") + '</option>' : "") + '</select></label><label>' + tr("effectValue") + '<input type="number" data-ability-effect-value data-index="' + i + '" value="' + num(v.effectValue) + '"/></label>' : "") + '</div>' : "";
     const triggerOptions = [["manual",tr("triggerManual")],["roundStart",tr("triggerRoundStart")],["roundEnd",tr("triggerRoundEnd")]].map(function (item) { return '<option value="' + item[0] + '" ' + (v.trigger === item[0] ? "selected" : "") + '>' + item[1] + '</option>'; }).join("");
-    const execution = v.mode === "resource" ? costFields : v.mode === "roll" ? costFields + rollFields : v.mode === "effect" ? costFields + (v.rollFormula && v.rollFormula !== "1d20" ? rollFields : "") + effectFields : "";
+    const execution = v.mode === "resource" ? costFields : v.mode === "roll" ? costFields + rollFields : v.mode === "effect" ? costFields + rollFields + effectFields : "";
     return '<div class="ability-editor-row"><div class="ability-editor-top"><input data-ability="name" data-index="' + i + '" value="' + esc(v.name) + '" placeholder="' + tr("abilityHint") + '"/><button type="button" class="remove-row" data-remove-ability="' + i + '">×</button></div><textarea data-ability="description" data-index="' + i + '" rows="2" placeholder="' + tr("abilityDesc") + '">' + esc(v.description) + '</textarea><label class="ability-mode-label">' + tr("abilityMode") + '<select data-ability-mode data-index="' + i + '">' + modeOptions + '</select></label>' + execution + '<label class="ability-mode-label">' + tr("trigger") + '<select data-ability-trigger data-index="' + i + '">' + triggerOptions + '</select></label></div>';
   }).join("") : '<p class="collection-empty">' + tr("noAbilities") + '</p>';
 
@@ -652,7 +652,7 @@ function renderCollections(): void {
   });
   document.querySelector<HTMLButtonElement>("#add-attribute")!.onclick = function () { draftAttributes.push({ id:createId(), label:"", value:"" }); renderCollections(); };
   document.querySelector<HTMLButtonElement>("#add-resource")!.onclick = function () { draftResources.push({ id:createId(), name:"", kind:"bar", current:0, maximum:0, value:"", enabled:false, isHealth:!draftResources.some(function (resource) { return resource.isHealth; }) }); renderCollections(); };
-  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0, rollFormula:"1d20", rollOutput:"sum", rollBonus:0, effectTarget:"resource", effectResourceId:"", effectOperation:"add", effectValue:0, trigger:"manual", target:"self" }); renderCollections(); };
+  document.querySelector<HTMLButtonElement>("#add-ability")!.onclick = function () { draftAbilities.push({ id:createId(), name:"", description:"", mode:"info", resourceId:"", cost:0, rollFormula:"", rollOutput:"sum", rollBonus:0, effectTarget:"resource", effectResourceId:"", effectOperation:"add", effectValue:0, trigger:"manual", target:"self" }); renderCollections(); };
 }
 
 function saveEditor(): void {
