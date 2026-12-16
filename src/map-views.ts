@@ -142,9 +142,11 @@ async function writeLinkedState(linked: LinkedRecord): Promise<void> {
     drafts.forEach((draft) => {
       const binding = obj(draft.metadata[INSTANCE_KEY]);
       if (!binding.template) throw new Error("Creature link is missing");
-      draft.metadata[INSTANCE_KEY] = Object.assign({}, binding, {
+      const nextBinding = Object.assign({}, binding, {
         resourceState:linked.state, temporaryHp:linked.temporaryHp, damageReduction:linked.damageReduction
       });
+      delete nextBinding.activeConditions;
+      draft.metadata[INSTANCE_KEY] = nextBinding;
     });
   });
 }
