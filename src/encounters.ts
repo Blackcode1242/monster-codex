@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { barMarkup, clockMarkup } from "./ui";
+import { barMarkup, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { rollDice, formatDiceRoll } from "./dice";
 
 export type CreatureRecord = {
@@ -9,7 +9,7 @@ export type CreatureRecord = {
   category: string;
   description: string;
   imageUrl?: string;
-  element?: "blood" | "death" | "knowledge" | "energy";
+  element?: "blood" | "death" | "knowledge" | "energy" | "custom";
   sheetPreset?: "codex" | "field" | "minimal";
   attributes: Array<{ id: string; label: string; value: string }>;
   resources: Array<{ id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean }>;
@@ -219,21 +219,18 @@ function escapeHtml(value: string): string {
     return values[char] || char;
   });
 }
-function elementTheme(value: unknown, legacy?: unknown): "blood" | "death" | "knowledge" | "energy" {
-  if (value === "blood" || value === "death" || value === "knowledge" || value === "energy") return value;
+function elementTheme(value: unknown, legacy?: unknown): "blood" | "death" | "knowledge" | "energy" | "custom" {
+  if (value === "blood" || value === "death" || value === "knowledge" || value === "energy" || value === "custom") return value;
   if (legacy === "field") return "blood";
   if (legacy === "minimal") return "death";
   return "knowledge";
 }
-function elementMark(value: unknown): string {
-  const theme = elementTheme(value);
-  return theme === "blood" ? "✹" : theme === "death" ? "◒" : theme === "energy" ? "ϟ" : "◉";
-}
+function elementMark(value: unknown): string { return symbolFor(elementTheme(value)); }
 function creaturePortrait(creature: CreatureRecord, className = "instance-portrait"): string {
   const theme = elementTheme(creature.element, creature.sheetPreset);
   return creature.imageUrl
     ? '<img class="' + className + '" src="' + escapeHtml(creature.imageUrl) + '" alt="' + escapeHtml(creature.name) + '"/>'
-    : '<div class="' + className + ' element-portrait element-' + theme + '">' + elementMark(theme) + '</div>';
+    : '<div class="' + className + ' element-portrait element-' + theme + '">' + (theme === "custom" ? escapeHtml(creature.appearance?.symbol || "✧") : elementMark(theme)) + '</div>';
 }
 
 function statusLabel(language: Language, status: Encounter["status"]): string {
@@ -741,9 +738,8 @@ export async function renderEncounterInstancePage(
     const damageReduction = Math.max(0, Number(instance.damageReduction ?? (creature.damageReduction?.enabled ? creature.damageReduction.value : 0)) || 0);
     const temporaryHp = Math.max(0, Number(instance.temporaryHp) || 0);
     const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><span>02</span><h3>' + tr(language, "defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr(language, "temporaryHp") + '<input type="number" min="0" data-enc-temporary-hp value="' + temporaryHp + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr(language, "damageReduction") + '<input type="number" min="0" data-enc-damage-reduction value="' + damageReduction + '" ' + (editable ? "" : "disabled") + '/></label></div></section>';
-    const sheetFonts: Record<string, string> = { cinzel:'Cinzel, Georgia, serif', serif:'Georgia, Palatino Linotype, serif', sans:'Inter, Arial, sans-serif', fantasy:'Papyrus, fantasy', mono:'ui-monospace, monospace' };
-    const appearanceStyle = 'style="--sheet-accent:' + (/^#[0-9a-f]{6}$/i.test(creature.appearance?.accentColor || "") ? creature.appearance!.accentColor : "#dcb96b") + ';--sheet-font:' + (sheetFonts[creature.appearance?.font || "cinzel"] || sheetFonts.cinzel) + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
-    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || "") + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
+    const appearanceStyle = 'style="' + sheetAppearanceVariables(creature.appearance, element === "custom") + '" data-sheet-border="' + escapeHtml(creature.appearance?.border || "ornate") + '" data-sheet-background="' + escapeHtml(creature.appearance?.background || "dark") + '"';
+    app.innerHTML = '<main class="instance-shell sheet-customized element-' + element + '" ' + appearanceStyle + ' data-element="' + element + '"><header class="instance-header" data-glyph="' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + '">' + creaturePortrait(creature) + '<div class="instance-heading"><span class="element-name">' + escapeHtml(creature.appearance?.symbol || elementMark(element)) + ' ' + tr(language, element) + '</span><h1>' + escapeHtml(creature.name) + '</h1><p>' + escapeHtml(encounter.name) + '</p></div></header>' + phaseMarkup + (creature.description ? '<section class="sheet-description"><p>' + escapeHtml(creature.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><span>01</span><h3>' + tr(language, "resources") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><span>03</span><h3>' + tr(language, "attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><span>04</span><h3>' + tr(language, "abilities") + '</h3></div>' + abilities + '</section><div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="enc-instance-save">' + tr(language, "saveState") + '</button><button type="button" class="button button-quiet" id="enc-instance-unlink">' + tr(language, "unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="enc-instance-close">' + tr(language, "close") + '</button></div></main>';
 
     document.querySelector("#enc-instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
     document.querySelectorAll<HTMLInputElement>("[data-enc-resource][data-field='enabled']").forEach(function (input) {
