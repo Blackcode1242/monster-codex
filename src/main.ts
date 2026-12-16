@@ -418,7 +418,13 @@ function bindMain(): void {
     button.addEventListener("click", function () {
       const field = document.querySelector<HTMLInputElement>("#creature-element");
       if (!field) return;
-      field.value = button.dataset.elementChoice || "knowledge";
+      const previous = field.value as ElementTheme;
+      const next = (button.dataset.elementChoice || "knowledge") as ElementTheme;
+      if (next === "custom" && previous !== "custom") {
+        const symbolField = document.querySelector<HTMLInputElement>("#appearance-symbol");
+        if (symbolField && (!symbolField.value || symbolField.value === elementSymbol(previous))) symbolField.value = "✧";
+      }
+      field.value = next;
       field.dispatchEvent(new Event("change"));
     });
   });
