@@ -802,34 +802,63 @@ async function setupContextMenu(): Promise<void> {
 
 function renderInstance(linked: LinkedInstance, editable: boolean): string {
   const c = linked.template;
-  const activePhase = c.phases.find(function (phase) { return phase.id === linked.phaseId; }) || c.phases[0];
-  const resources = resourcesForPhase(c, activePhase);
-  const attributesList = attributesForPhase(c, activePhase);
-  const abilitiesList = abilitiesForPhase(c, activePhase);
-  const phaseMarkup = c.phases.length ? '<section class="phase-current"><label class="field-label">' + tr("currentPhase") + (editable ? '<select id="instance-phase">' + c.phases.map(function (phase) { return '<option value="' + esc(phase.id) + '" ' + (activePhase?.id === phase.id ? "selected" : "") + '>' + esc(phase.name) + '</option>'; }).join("") + '</select><button type="button" class="button button-primary phase-activate" id="instance-activate-phase">' + tr("activatePhase") + '</button>' : '<strong>' + esc(activePhase?.name || "") + '</strong>') + '</label>' + (activePhase?.description ? '<p class="phase-description">' + esc(activePhase.description) + '</p>' : "") + '</section>' : "";
+  const resources = c.resources || [];
   let resourceMarkup = "";
   if (!resources.length) resourceMarkup = '<p class="collection-empty">' + tr("noResourcesInstance") + '</p>';
   resources.forEach(function (r) {
     const state = stateFor(linked, r);
+    const counted = r.kind === "bar" || r.kind === "clock" || r.kind === "charges" || r.kind === "countdown" || r.kind === "dicePool";
+    const calculated = r.kind === "calculated" ? evaluateCalculatedValue(r.formula || "", resources, linked.resourceState, c.attributes) : null;
+    let preview = '<div class="resource-label"><strong>' + esc(r.name) + '</strong></div>';
     let controls = "";
-    if (!editable) controls = r.kind === "list"
-      ? '<div class="instance-list-read">' + esc(state.value).split(/\r?\n/).filter(Boolean).map(function (line) { return '<span>' + line + '</span>'; }).join("") + '</div>'
-      : '<div class="instance-read-value">' + esc(showResource(r, state)) + '</div>';
-    else if (r.kind === "bar" || r.kind === "clock") controls = '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>';
-    else if (r.kind === "number") controls = '<input class="instance-text-control" type="number" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
+    if (r.kind === "bar") preview = barMarkup(r.name, state.current, state.maximum);
+    else if (r.kind === "clock") preview = clockMarkup(r.name, state.current, state.maximum);
+    else if (r.kind === "charges" || r.kind === "countdown" || r.kind === "dicePool") {
+      preview = '<div class="resource-label"><strong>' + esc(r.name) + '</strong><span>' + state.current + ' / ' + state.maximum + (r.kind === "dicePool" ? ' · d' + (r.diceSides || 6) : "") + '</span></div>';
+    } else if (r.kind === "calculated") {
+      preview = '<div class="resource-label"><strong>' + esc(r.name) + '</strong><span class="calculated-value">' + (calculated === null ? "—" : String(calculated)) + '</span></div>';
+    } else preview = '<div class="resource-label"><strong>' + esc(r.name) + '</strong></div>';
+
+    if (r.kind === "state") {
+      const options = (r.options || []).map(function (option) { return '<option value="' + esc(option) + '" ' + (state.value === option ? "selected" : "") + '>' + esc(option) + '</option>'; }).join("");
+      controls = editable
+        ? '<select class="instance-text-control" data-resource-id="' + esc(r.id) + '" data-field="value">' + options + '</select>'
+        : '<div class="instance-read-value">' + esc(state.value || "—") + '</div>';
+    } else if (counted) {
+      controls = editable ? '<div class="instance-bar-controls"><label><span>' + tr("current") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="current" value="' + state.current + '"/></label><label><span>' + tr("maximum") + '</span><input type="number" min="0" data-resource-id="' + esc(r.id) + '" data-field="maximum" value="' + state.maximum + '"/></label></div>' : '<div class="instance-read-value">' + showResource(r, state) + '</div>';
+      if (editable && r.kind === "dicePool") controls += '<button type="button" class="button button-quiet dice-pool-roll" data-resource-roll="' + esc(r.id) + '">' + tr("rollOneDie") + ' · d' + (r.diceSides || 6) + '</button><output class="ability-roll-result" data-resource-roll-output="' + esc(r.id) + '"></output>';
+    } else if (r.kind === "calculated") {
+      controls = '<small class="field-help">' + tr("calculatedHelp") + '</small>';
+    } else if (!editable) {
+      controls = r.kind === "list"
+        ? '<div class="instance-list-read">' + esc(state.value).split(/\r?\n/).filter(Boolean).map(function (line) { return '<span>' + esc(line) + '</span>'; }).join("") + '</div>'
+        : '<div class="instance-read-value">' + esc(showResource(r, state)) + '</div>';
+    } else if (r.kind === "number") controls = '<input class="instance-text-control" type="number" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
     else if (r.kind === "text") controls = '<input class="instance-text-control" type="text" data-resource-id="' + esc(r.id) + '" data-field="value" value="' + esc(state.value) + '"/>';
     else if (r.kind === "list") controls = '<textarea class="resource-list-editor" rows="3" data-resource-id="' + esc(r.id) + '" data-field="value">' + esc(state.value) + '</textarea>';
     else controls = '<label class="instance-toggle"><input type="checkbox" data-resource-id="' + esc(r.id) + '" data-field="enabled" ' + (state.enabled ? "checked" : "") + '/><span>' + (state.enabled ? tr("on") : tr("off")) + '</span></label>';
-    const preview = r.kind === "bar" ? barMarkup(r.name, state.current, state.maximum) : r.kind === "clock" ? clockMarkup(r.name, state.current, state.maximum) : '<div class="resource-label"><strong>' + esc(r.name) + '</strong></div>';
-    resourceMarkup += '<div class="instance-resource' + (r.kind === "bar" || r.kind === "clock" ? " is-bar" : "") + '">' + preview + controls + '</div>';
+    resourceMarkup += '<div class="instance-resource' + (counted ? " is-bar" : "") + '">' + preview + controls + '</div>';
   });
-  const attributes = attributesList.length ? '<div class="attribute-grid">' + attributesList.map(function (a) { return '<div class="attribute-item"><span>' + esc(a.label) + '</span><strong>' + esc(a.value) + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
-  const abilities = abilitiesList.length ? '<div class="sheet-ability-list">' + abilitiesList.map(function (a) { return '<article class="sheet-ability"><h4>' + esc(a.name) + '</h4><p>' + esc(a.description || "—") + '</p>' + (editable ? abilityButton(a) : "") + '</article>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
+
+  const attributes = c.attributes.length ? '<div class="attribute-grid">' + c.attributes.map(function (item) { return '<div class="attribute-item"><span>' + esc(item.label) + '</span><strong>' + esc(item.value || "—") + '</strong></div>'; }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAttr") + '</p>';
+  const abilities = c.abilities.length ? '<div class="sheet-ability-list">' + c.abilities.map(function (ability) {
+    return '<article class="sheet-ability"><h4>' + esc(ability.name) + '</h4><p>' + esc(ability.description || "—") + '</p>' + (editable && ability.trigger === "manual" ? abilityButton(ability) : "") + (ability.trigger !== "manual" ? '<small class="field-help">' + tr(ability.trigger === "roundStart" ? "triggerRoundStart" : "triggerRoundEnd") + '</small>' : "") + '<output class="instance-action-output" data-action-output="' + esc(ability.id) + '"></output></article>';
+  }).join("") + '</div>' : '<p class="collection-empty">' + tr("noAbility") + '</p>';
+
+  const activeConditions = linked.activeConditions || [];
+  const conditionMarkup = activeConditions.length
+    ? '<div class="condition-chip-list">' + activeConditions.map(function (condition) {
+      return '<span class="condition-chip"><i>' + esc(condition.icon) + '</i>' + esc(condition.name) + (condition.stacks > 1 ? ' ×' + condition.stacks : '') + (condition.remainingRounds !== null ? ' · ' + condition.remainingRounds + ' ' + tr("roundsShort") : "") + (editable ? '<button type="button" data-remove-active-condition="' + esc(condition.id) + '" aria-label="' + tr("removeCondition") + '">×</button>' : '') + '</span>';
+    }).join("") + '</div>' : '<p class="collection-empty">' + tr("noActiveConditions") + '</p>';
+  const conditionChoices = c.conditions.map(function (condition) { return '<option value="' + esc(condition.id) + '">' + esc(condition.icon + " " + condition.name) + '</option>'; }).join("");
+  const conditionActions = editable && c.conditions.length
+    ? '<div class="instance-condition-actions"><select id="instance-condition-choice">' + conditionChoices + '</select><button type="button" class="button button-quiet" id="instance-add-condition">' + tr("applyCondition") + '</button></div>'
+    : "";
+  const conditionSection = '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("activeConditions") + '</h3></div>' + conditionMarkup + conditionActions + '</section>';
   const defense = '<section class="sheet-section instance-defense"><div class="sheet-section-title"><h3>' + tr("defense") + '</h3></div><div class="instance-defense-fields"><label>' + tr("effectTemporaryHp") + '<input type="number" min="0" data-instance-temporary-hp value="' + num(linked.temporaryHp) + '" ' + (editable ? "" : "disabled") + '/></label><label>' + tr("damageReduction") + '<input type="number" min="0" data-instance-damage-reduction value="' + num(linked.damageReduction ?? (c.damageReduction.enabled ? c.damageReduction.value : 0)) + '" ' + (editable ? "" : "disabled") + '/></label></div>' + damageDefenseMarkup(c.damageDefense) + '</section>';
   const appearance = sheetPresentation(c);
-  return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header" data-glyph="' + esc(c.appearance.symbol) + '">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + phaseMarkup + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
+  return '<main class="instance-shell sheet-customized element-' + c.element + '" ' + appearance + ' data-element="' + c.element + '"><header class="instance-header" data-glyph="' + esc(c.appearance.symbol) + '">' + portraitMarkup(c, "instance-portrait") + '<div class="instance-heading"><span class="element-name">' + esc(c.appearance.symbol) + ' ' + tr(c.element) + '</span><h1>' + esc(c.name) + '</h1><p>' + esc([c.system, c.category].filter(Boolean).join(" · ")) + '</p></div></header>' + (c.description ? '<section class="sheet-description"><p>' + esc(c.description) + '</p></section>' : '') + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("inGame") + '</h3></div><div class="instance-resource-list">' + resourceMarkup + '</div></section>' + conditionSection + defense + '<section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("attributes") + '</h3></div>' + attributes + '</section><section class="sheet-section"><div class="sheet-section-title"><h3>' + tr("abilities") + '</h3></div>' + abilities + '</section>' + (editable ? '' : '<p class="sheet-note">' + tr("gmOnly") + '</p>') + '<div class="instance-footer">' + (editable ? '<button type="button" class="button button-primary" id="instance-save">' + tr("saveState") + '</button><button type="button" class="button button-quiet" id="instance-unlink">' + tr("unlink") + '</button>' : '') + '<button type="button" class="button button-quiet" id="instance-close">' + tr("close") + '</button></div></main>';
 }
-
 
 async function openInstancePage(itemId: string): Promise<void> {
   const app = document.querySelector<HTMLDivElement>("#app");
@@ -847,47 +876,52 @@ async function openInstancePage(itemId: string): Promise<void> {
     const value = raw as Record<string, unknown>;
     const template = normalizeCreature(value.template);
     if (!template) throw new Error("Invalid creature template in token metadata");
-    const state = typeof value.resourceState === "object" && value.resourceState !== null ? value.resourceState as Record<string, ResourceState> : {};
-    const linked: LinkedInstance = { schemaVersion:1, instanceId:text(value.instanceId) || createId(), template, resourceState:state, phaseId:text(value.phaseId) || template.phases[0]?.id, damageReduction:num(value.damageReduction ?? (template.damageReduction?.enabled ? template.damageReduction.value : 0)), temporaryHp:num(value.temporaryHp) };
+    const linked: LinkedInstance = {
+      schemaVersion:1,
+      instanceId:text(value.instanceId) || createId(),
+      template,
+      resourceState:typeof value.resourceState === "object" && value.resourceState !== null ? value.resourceState as Record<string, ResourceState> : {},
+      activeConditions:normalizeActiveConditions(value.activeConditions),
+      abilityUses:typeof value.abilityUses === "object" && value.abilityUses !== null ? value.abilityUses as Record<string, number> : {},
+      damageReduction:num(value.damageReduction ?? (template.damageReduction?.enabled ? template.damageReduction.value : 0)),
+      temporaryHp:num(value.temporaryHp)
+    };
     const editable = await OBR.player.getRole() === "GM";
     app.innerHTML = renderInstance(linked, editable);
     document.querySelector("#instance-close")?.addEventListener("click", function () { void OBR.modal.close(EXTENSION_ID + "/instance-sheet"); });
-    document.querySelectorAll<HTMLInputElement>("[data-field='enabled']").forEach(function (input) {
-      input.addEventListener("change", function () { const label = input.closest(".instance-toggle")?.querySelector("span"); if (label) label.textContent = input.checked ? tr("on") : tr("off"); });
-    });
-    if (editable) {
-      const persistInstance = async function (activatePhase: boolean): Promise<void> {
-        const next: Record<string, ResourceState> = Object.assign({}, state);
-        const visiblePhase = template.phases.find(function (phase) { return phase.id === linked.phaseId; }) || template.phases[0];
-        resourcesForPhase(template, visiblePhase).forEach(function (resource) {
-          const old = state[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled };
-          next[resource.id] = { current:old.current, maximum:old.maximum, value:old.value, enabled:old.enabled };
-        });
-        document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-resource-id]").forEach(function (input) {
-          const id = input.dataset.resourceId || "";
-          const field = input.dataset.field || "";
-          const entry = next[id];
-          if (!entry) return;
-          if (field === "current" || field === "maximum") entry[field] = num(input.value);
-          else if (field === "value") entry.value = input.value;
-          else if (field === "enabled") entry.enabled = (input as HTMLInputElement).checked;
-        });
-        try {
-          const phaseId = activatePhase ? (document.querySelector<HTMLSelectElement>("#instance-phase")?.value || linked.phaseId) : linked.phaseId;
-          const damageReduction = num(document.querySelector<HTMLInputElement>("[data-instance-damage-reduction]")?.value ?? linked.damageReduction);
-          const temporaryHp = num(document.querySelector<HTMLInputElement>("[data-instance-temporary-hp]")?.value ?? linked.temporaryHp);
-          await OBR.scene.items.updateItems([item], function (items) {
-            items.forEach(function (sceneItem) {
-              const latest = sceneItem.metadata[META_KEY];
-              if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:next, phaseId, damageReduction, temporaryHp });
-            });
+
+    const saveLinked = async function (showNotice = true): Promise<void> {
+      const next: Record<string, ResourceState> = Object.assign({}, linked.resourceState);
+      document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[data-resource-id]").forEach(function (input) {
+        const id = input.dataset.resourceId || "";
+        const resource = template.resources.find(function (item) { return item.id === id; });
+        if (!resource) return;
+        const state = Object.assign({}, next[id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled });
+        const field = input.dataset.field || "";
+        if (field === "current" || field === "maximum") state[field] = num(input.value);
+        else if (field === "value") state.value = input.value;
+        else if (field === "enabled") state.enabled = (input as HTMLInputElement).checked;
+        next[id] = state;
+      });
+      linked.resourceState = next;
+      linked.damageReduction = num(document.querySelector<HTMLInputElement>("[data-instance-damage-reduction]")?.value ?? linked.damageReduction);
+      linked.temporaryHp = num(document.querySelector<HTMLInputElement>("[data-instance-temporary-hp]")?.value ?? linked.temporaryHp);
+      await OBR.scene.items.updateItems([item], function (items) {
+        items.forEach(function (sceneItem) {
+          const latest = sceneItem.metadata[META_KEY];
+          if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, {
+            resourceState:linked.resourceState, activeConditions:linked.activeConditions, abilityUses:linked.abilityUses,
+            damageReduction:linked.damageReduction, temporaryHp:linked.temporaryHp
           });
-          alert(tr("saved"));
-          if (activatePhase) await openInstancePage(itemId);
-        } catch (error) { console.error(error); alert(tr("saveFail")); }
-      };
-      document.querySelector<HTMLButtonElement>("#instance-save")?.addEventListener("click", function () { void persistInstance(false); });
-      document.querySelector<HTMLButtonElement>("#instance-activate-phase")?.addEventListener("click", function () { void persistInstance(true); });
+        });
+      });
+      if (showNotice) alert(tr("saved"));
+    };
+
+    if (editable) {
+      document.querySelector<HTMLButtonElement>("#instance-save")?.addEventListener("click", function () {
+        void saveLinked().then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+      });
       document.querySelector<HTMLButtonElement>("#instance-unlink")?.addEventListener("click", async function () {
         if (!confirm(tr("unlinkConfirm"))) return;
         try {
@@ -898,53 +932,47 @@ async function openInstancePage(itemId: string): Promise<void> {
       });
       document.querySelectorAll<HTMLButtonElement>("[data-instance-ability]").forEach(function (button) {
         button.addEventListener("click", function () {
-          const ability = abilitiesForPhase(template, template.phases.find(function (phase) { return phase.id === linked.phaseId; }) || template.phases[0]).find(function (entry) { return entry.id === button.dataset.instanceAbility; });
+          const ability = template.abilities.find(function (entry) { return entry.id === button.dataset.instanceAbility; });
           if (!ability) return;
-          if (ability.mode === "roll") {
-            try {
-              const result = rollDice(ability.rollFormula || "1d20", num(ability.rollBonus));
-              const output = document.querySelector<HTMLOutputElement>('[data-roll-output="' + ability.id + '"]');
-              if (output) output.textContent = formatDiceRoll(result, ability.rollOutput || "sum");
-            } catch (error) { alert(tr("rollError")); }
-            return;
-          }
-          void (async function () {
-            try {
-              const nextState: Record<string, ResourceState> = Object.assign({}, linked.resourceState);
-              let nextTemporaryHp = num(linked.temporaryHp);
-              let nextReduction = num(linked.damageReduction ?? template.damageReduction.value);
-              const resources = resourcesForPhase(template, template.phases.find(function (phase) { return phase.id === linked.phaseId; }) || template.phases[0]);
-              if (ability.mode === "resource") {
-                const resource = resources.find(function (entry) { return entry.id === ability.resourceId; });
-                if (!resource) return;
-                const state = stateFor(linked, resource);
-                const cost = num(ability.cost);
-                if (resource.kind === "bar" || resource.kind === "clock") { if (state.current < cost) { alert(tr("insufficient")); return; } state.current -= cost; }
-                else { const value = num(state.value); if (value < cost) { alert(tr("insufficient")); return; } state.value = String(value - cost); }
-                nextState[resource.id] = state;
-              } else if (ability.mode === "effect") {
-                const amount = num(ability.effectValue);
-                if (ability.effectTarget === "temporaryHp") nextTemporaryHp = ability.effectOperation === "set" ? amount : nextTemporaryHp + amount;
-                else if (ability.effectTarget === "damageReduction") nextReduction = ability.effectOperation === "set" ? amount : nextReduction + amount;
-                else {
-                  const resource = resources.find(function (entry) { return entry.id === ability.effectResourceId; });
-                  if (!resource) return;
-                  const state = stateFor(linked, resource);
-                  if (ability.effectOperation === "toggle" && resource.kind === "toggle") state.enabled = !state.enabled;
-                  else if (resource.kind === "bar" || resource.kind === "clock") state.current = Math.max(0, Math.min(state.maximum || Number.MAX_SAFE_INTEGER, ability.effectOperation === "set" ? amount : state.current + amount));
-                  else if (resource.kind === "number") state.value = String(Math.max(0, ability.effectOperation === "set" ? amount : num(state.value) + amount));
-                  nextState[resource.id] = state;
-                }
-              } else return;
-              await OBR.scene.items.updateItems([item], function (items) {
-                items.forEach(function (sceneItem) {
-                  const latest = sceneItem.metadata[META_KEY];
-                  if (typeof latest === "object" && latest !== null) sceneItem.metadata[META_KEY] = Object.assign({}, latest, { resourceState:nextState, temporaryHp:nextTemporaryHp, damageReduction:nextReduction });
-                });
-              });
-              await openInstancePage(itemId);
-            } catch (error) { console.error(error); alert(tr("saveFail")); }
-          })();
+          const result = executeAbility(ability, template, linked, 1);
+          const output = document.querySelector<HTMLOutputElement>('[data-action-output="' + ability.id + '"]');
+          if (!result.ok) { if (output) output.textContent = result.message; else alert(result.message); return; }
+          void saveLinked(false).then(function () {
+            if (output) output.textContent = result.message;
+            else void openInstancePage(itemId);
+          }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+        });
+      });
+      document.querySelector<HTMLButtonElement>("#instance-add-condition")?.addEventListener("click", function () {
+        const id = document.querySelector<HTMLSelectElement>("#instance-condition-choice")?.value || "";
+        const definition = template.conditions.find(function (condition) { return condition.id === id; });
+        if (!definition) return;
+        applyCondition(linked, definition, 1);
+        void saveLinked(false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-remove-active-condition]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          if (!removeCondition(linked, button.dataset.removeActiveCondition || "")) return;
+          void saveLinked(false).then(function () { void openInstancePage(itemId); }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+        });
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-resource-roll]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          const resource = template.resources.find(function (entry) { return entry.id === button.dataset.resourceRoll; });
+          if (!resource || resource.kind !== "dicePool") return;
+          const state = Object.assign({}, linked.resourceState[resource.id] || { current:resource.current, maximum:resource.maximum, value:resource.value, enabled:resource.enabled });
+          if (state.current < 1) { alert(tr("dicePoolEmpty")); return; }
+          try {
+            const roll = rollDice("1d" + (resource.diceSides || 6));
+            state.current = Math.max(0, state.current - 1);
+            linked.resourceState[resource.id] = state;
+            void saveLinked(false).then(function () {
+              const output = document.querySelector<HTMLOutputElement>('[data-resource-roll-output="' + resource.id + '"]');
+              if (output) output.textContent = formatDiceRoll(roll, "sum");
+              const count = button.closest(".instance-resource")?.querySelector(".resource-label span");
+              if (count) count.textContent = state.current + " / " + state.maximum + " · d" + (resource.diceSides || 6);
+            }).catch(function (error) { console.error(error); alert(tr("saveFail")); });
+          } catch (error) { alert(tr("rollError")); }
         });
       });
     }
