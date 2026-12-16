@@ -709,30 +709,6 @@ body.map-popover-mode::before { display: none; }
 .instance-shell .phase-current { margin-top: 0; }
 
 
-/* Local single-image HUD settings */
-.hud-settings-dialog { width: min(560px, calc(100vw - 28px)); max-width: 560px; }
-.hud-settings-dialog form { display: flex; flex-direction: column; min-height: 0; }
-.hud-settings-dialog .dialog-head { padding: 18px 20px 14px; }
-.hud-settings-dialog .dialog-head h2 { margin: 0; color: var(--gold-1); font-family: var(--f-display); font-size: 21px; }
-.hud-settings-dialog .dialog-subtitle { margin-top: 7px; max-width: 390px; line-height: 1.45; }
-.hud-settings-body { display: grid; gap: 13px; padding: 18px 20px; }
-.hud-setting-field { display: grid; gap: 8px; color: var(--gold-1); font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
-.hud-setting-field select { width: 100%; padding: 12px; border: 1px solid var(--gold-line); border-radius: 10px; background: var(--bg-2); color: var(--text); font: 700 13px var(--f-ui); }
-.hud-setting-help { margin: -5px 0 3px; color: var(--text-soft); font: 500 13px/1.45 var(--f-flavor); }
-.hud-setting-switch, .hud-setting-fixed {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 13px;
-  border: 1px solid var(--gold-line); border-radius: 12px; background: rgba(255,255,255,.025);
-}
-.hud-setting-switch span, .hud-setting-fixed { min-width: 0; }
-.hud-setting-switch strong, .hud-setting-fixed strong { display: block; color: var(--text); font: 700 11px/1.3 var(--f-ui); letter-spacing: .06em; }
-.hud-setting-switch small, .hud-setting-fixed small { display: block; margin-top: 5px; color: var(--text-soft); font: 500 13px/1.35 var(--f-flavor); }
-.hud-setting-switch input { flex: 0 0 auto; width: 19px; height: 19px; accent-color: var(--gold-2); }
-.hud-setting-fixed > span { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: 50%; color: #102015; background: #8cce9b; font-weight: 900; }
-.hud-settings-readonly { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(220,185,107,.09); color: var(--gold-1); font: 600 12px/1.4 var(--f-ui); }
-.hud-settings-dialog .dialog-actions { padding: 14px 20px 18px; border-top: 1px solid var(--gold-line); }
-.hud-settings-dialog button[hidden] { display: none !important; }
-
-
 /* 0.6.9 — temporary health and encounter batch damage */
 .mc-temp-hp {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -945,3 +921,93 @@ body.map-popover-mode::before { display: none; }
   background: transparent;
   padding: 2px;
 }
+
+
+/* 0.7.1 — cleaner library sizing and compact Owlbear context embed */
+.codex-shell { max-width: 710px; padding: 18px 20px 16px; }
+.masthead { padding-bottom: 15px; }
+.brand-seal { width: 44px; height: 44px; flex-basis: 44px; }
+.brand-seal svg { width: 33px; height: 33px; }
+.brand-copy h1 { font-size: 23px; }
+.main-navigation { margin: 12px 0 2px; gap: 5px; }
+.main-nav-button { padding: 9px 15px; font-size: 10px; letter-spacing: .12em; }
+.library-intro { margin: 13px 0 15px; }
+.library-intro h2 { font-size: 22px; }
+.catalogue-tools { gap: 8px; margin-bottom: 12px; }
+.search-field { height: 36px; }
+.catalogue-tools .button { min-height: 35px; padding-inline: 11px; }
+.category-tabs { gap: 6px; margin-bottom: 12px; }
+.creature-list { gap: 12px; }
+.card-art { height: 128px; }
+.card-body { padding: 10px 13px 9px; }
+.card-body h3 { font-size: 17px; }
+.card-description { margin-top: 5px; line-height: 1.4; }
+.card-actions { gap: 5px; padding: 0 11px 11px; }
+@media (max-width: 560px) {
+  .codex-shell { padding: 14px 12px 12px; }
+  .main-nav-button { flex: 1; padding-inline: 8px; }
+  .card-art { height: 118px; }
+}
+
+/* The context menu embed is intentionally compact and scrolls inside its own frame. */
+body.map-popover-mode, html:has(body.map-popover-mode) { width: 100%; min-width: 0; }
+body.map-popover-mode #app { width: 100%; min-width: 0; }
+body.map-popover-mode .mc-card { width: 100%; padding: 0; }
+body.map-popover-mode .mc-frame {
+  max-height: 490px;
+  padding: 12px;
+  border-radius: 13px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.42), inset 0 0 0 3px rgba(0,0,0,.3);
+}
+body.map-popover-mode .mc-corner { width: 10px; height: 10px; }
+body.map-popover-mode .mc-corner.tl { top: 7px; left: 7px; }
+body.map-popover-mode .mc-corner.tr { top: 7px; right: 7px; }
+body.map-popover-mode .mc-corner.bl { bottom: 7px; left: 7px; }
+body.map-popover-mode .mc-corner.br { bottom: 7px; right: 7px; }
+body.map-popover-mode .mc-head { grid-template-columns: 54px minmax(0,1fr); gap: 10px; }
+body.map-popover-mode .mc-portrait { width: 54px; height: 64px; border-radius: 9px; box-shadow: 0 0 14px var(--element-glow); }
+body.map-popover-mode .mc-portrait img { border-radius: 8px; }
+body.map-popover-mode .mc-portrait-glyph { font-size: 27px; }
+body.map-popover-mode .mc-portrait-gem { width: 20px; height: 20px; right: -6px; bottom: -6px; font-size: 10px; }
+body.map-popover-mode .mc-element-tag { font-size: 8px; letter-spacing: .16em; }
+body.map-popover-mode .mc-name { margin: 4px 0 2px; font-size: calc(19px * var(--element-size)); }
+body.map-popover-mode .mc-title p { font-size: 12px; }
+body.map-popover-mode .mc-ornament { margin: 8px 0; }
+body.map-popover-mode .mc-vitals { gap: 8px; }
+body.map-popover-mode .mc-adjust { gap: 5px; }
+body.map-popover-mode .mc-chips { gap: 3px; }
+body.map-popover-mode .mc-chips button { min-width: 31px; height: 31px; padding: 0 5px; border-radius: 8px; font-size: 11px; }
+body.map-popover-mode .mc-card input#mc-adjust { height: 34px; font-size: 17px; }
+body.map-popover-mode .mc-hint { font-size: 8px; }
+body.map-popover-mode .mc-section { margin-top: 11px; }
+body.map-popover-mode .mc-section h2 { margin-bottom: 7px; font-size: 9px; letter-spacing: .18em; }
+body.map-popover-mode .mc-phase { padding: 6px 9px; font-size: 10px; }
+body.map-popover-mode .mc-res-list, body.map-popover-mode .mc-ability-list { gap: 5px; }
+body.map-popover-mode .mc-res.is-number,
+body.map-popover-mode .mc-res.is-toggle,
+body.map-popover-mode .mc-res.is-text { padding: 6px 9px; }
+body.map-popover-mode .mc-step { width: 25px; height: 25px; }
+body.map-popover-mode .mc-ability summary { padding: 8px 9px; }
+body.map-popover-mode .mc-ability-name { font-size: 13px; }
+body.map-popover-mode .mc-ability p { padding: 0 10px 8px 28px; font-size: 13px; }
+body.map-popover-mode .mc-use { margin: 0 9px 9px 28px; padding: 7px 11px; font-size: 9px; }
+body.map-popover-mode .mc-foot { margin-top: 10px; }
+body.map-popover-mode .mc-sheet-button { padding: 9px; font-size: 9px; }
+.mc-link-card {
+  width: 100%; padding: 13px; border: 1px solid var(--gold-line);
+  border-radius: 13px; background: linear-gradient(180deg, rgba(220,185,107,.08), rgba(0,0,0,.22));
+}
+.mc-link-card .mc-head { display: block; }
+.mc-link-card .mc-name { font-size: 18px; }
+.mc-link-card .mc-title p { margin-top: 4px; font-size: 12px; }
+.mc-link-field { display: grid; gap: 6px; margin-top: 12px; color: var(--text-soft); font: 700 9px/1.2 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; }
+.mc-link-field select {
+  width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--gold-line);
+  border-radius: 8px; background: var(--surface, #171512); color: var(--text); font: 500 12px var(--f-ui);
+}
+.mc-link-button {
+  width: 100%; margin-top: 9px; padding: 10px; border: 1px solid var(--gold-2);
+  border-radius: 8px; background: rgba(220,185,107,.16); color: var(--gold-1);
+  font: 800 10px/1 var(--f-ui); letter-spacing: .12em; text-transform: uppercase;
+}
+.mc-link-button:hover { background: rgba(220,185,107,.25); }
