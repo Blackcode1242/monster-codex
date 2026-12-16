@@ -1,19 +1,20 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { barMarkup as bar, clockMarkup, symbolFor, sheetAppearanceVariables } from "./ui";
 import { normalizeDamageDefense, resolveDamage, damageTypeOptions, type DamageDefenseProfile } from "./rules";
+import { executeAbility, applyCondition, removeCondition, normalizeActiveConditions, evaluateCalculatedValue, type ActiveCondition, type ConditionDefinition } from "./rules-engine";
 
 type Language = "pt" | "es" | "en";
-type Resource = { id: string; name: string; kind: "bar" | "number" | "text" | "toggle" | "list" | "clock"; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean };
-type Ability = { id: string; name: string; description: string; mode?: string; resourceId?: string; cost?: number };
-type Phase = { id: string; name: string; description: string; resources?: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[] };
-type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; damageDefense?: DamageDefenseProfile; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; phases?: Phase[] };
+type ResourceKind = "bar" | "number" | "text" | "toggle" | "list" | "clock" | "charges" | "countdown" | "dicePool" | "calculated" | "state";
+type Resource = { id: string; name: string; kind: ResourceKind; current: number; maximum: number; value: string; enabled: boolean; isHealth?: boolean; formula?:string; options?:string[]; roundDecrement?:number; diceSides?:number };
+type Ability = { id: string; name: string; description: string; mode?: "info" | "resource" | "roll" | "effect"; resourceId?: string; cost?: number; rollFormula?: string; rollOutput?:"sum"|"individual"; rollBonus?:number; effectTarget?:"resource"|"temporaryHp"|"damageReduction"|"condition"; effectResourceId?:string; effectOperation?:"add"|"set"|"toggle"; effectValue?:number; conditionId?:string; effectDurationRounds?:number; trigger?:"manual"|"roundStart"|"roundEnd"; target?:"self"|"selected"|"all" };
+type Creature = { id: string; name: string; system: string; category: string; description: string; imageUrl?: string; element?: string; sheetPreset?: string; appearance?: { symbol?: string; accentColor?: string; font?: string; border?: string; background?: string }; damageReduction?: { enabled?: boolean; value?: number }; damageDefense?: DamageDefenseProfile; resources: Resource[]; attributes?: Array<{ id: string; label: string; value: string }>; abilities?: Ability[]; conditions?:ConditionDefinition[] };
 type ResourceState = { current: number; maximum: number; value: string; enabled: boolean };
-type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; phaseId?: string; temporaryHp?: number; damageReduction?: number };
+type EncounterInstance = { id: string; tokenId?: string; resourceState?: Record<string, ResourceState>; abilityUses?: Record<string, number>; activeConditions?:ActiveCondition[]; temporaryHp?: number; damageReduction?: number };
 type EncounterEntry = { id: string; template: Creature; quantity: number; instances: EncounterInstance[] };
-type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; entries: EncounterEntry[] };
+type Encounter = { id: string; name: string; status: "prepared" | "active" | "paused"; round?:number; entries: EncounterEntry[] };
 type SceneData = { schemaVersion: number; activeEncounterId: string | null; encounters: Encounter[] };
-type LinkedToken = { item: Record<string, unknown>; creature: Creature; state: Record<string, ResourceState>; encounterId?: string; instanceId?: string; phaseId?: string; abilityUses: Record<string, number>; temporaryHp: number; damageReduction: number };
-type Draft = { state: Record<string, ResourceState>; phaseId?: string; abilityUses: Record<string, number>; temporaryHp: number; damageReduction: number };
+type LinkedToken = { item: Record<string, unknown>; creature: Creature; state: Record<string, ResourceState>; encounterId?: string; instanceId?: string; abilityUses: Record<string, number>; activeConditions:ActiveCondition[]; round:number; temporaryHp: number; damageReduction: number };
+type Draft = { state: Record<string, ResourceState>; abilityUses: Record<string, number>; activeConditions:ActiveCondition[]; temporaryHp: number; damageReduction: number };
 
 const EXTENSION_ID = "com.blackcode1242.monster-codex";
 const INSTANCE_KEY = EXTENSION_ID + "/instance";
